@@ -31,7 +31,12 @@ class SmartTurn:
             import onnxruntime as ort
             from huggingface_hub import hf_hub_download
             from transformers import WhisperFeatureExtractor
-            path = cfg.get("model_path") or hf_hub_download(REPO, FILENAME)   # 8 MB, cached after the first run
+            path = cfg.get("model_path")
+            if not path:
+                try:      # already downloaded: no network call (and no Hub warning)
+                    path = hf_hub_download(REPO, FILENAME, local_files_only=True)
+                except Exception:
+                    path = hf_hub_download(REPO, FILENAME)          # first run: 8 MB download
             opts = ort.SessionOptions()
             opts.inter_op_num_threads = 1
             opts.intra_op_num_threads = 1

@@ -87,11 +87,16 @@ def load_scenario(path: Path) -> Scenario:
     )
 
 
+def _natural(p: Path):
+    """P1, P2, … P10 (not P1, P10, P2)."""
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", str(p))]
+
+
 def discover(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir():
-            files += sorted(list(p.rglob("*.yaml")) + list(p.rglob("*.yml")))
+            files += sorted(list(p.rglob("*.yaml")) + list(p.rglob("*.yml")), key=_natural)
         elif p.exists():
             files.append(p)
         else:

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run every scenario in a folder against the agent and write results.md.
+"""Run scenarios against the agent and write results/results.md.
 
-    python run_eval.py scenarios/                      # text mode, NLU from config/settings.yaml
+    python run_eval.py                                 # in a terminal: menu to pick scenarios (or paste a new one)
+    python run_eval.py scenarios/                      # all of scenarios/, text mode, no questions (the brief's form)
+    python run_eval.py --all                           # same as scenarios/
     python run_eval.py scenarios/ --nlu rules          # offline, no API key
     python run_eval.py scenarios/starter/P1_happy_path.yaml new_scenarios/
     python run_eval.py scenarios/ --mode both          # text for all, then audio (real time, ~1 min/scenario)
@@ -13,6 +15,17 @@ import argparse
 import sys
 from pathlib import Path
 
+import os
+import time
+import warnings
+
+# keep the terminal clean: no Hugging Face / transformers chatter
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+warnings.filterwarnings("ignore")
+
 # The agent lives in calling-runtime/ (a folder name with a hyphen, so not a package): put it on the path.
 sys.path.insert(0, str(Path(__file__).resolve().parent / "calling-runtime"))
 
@@ -20,39 +33,71 @@ from dotenv import load_dotenv
 
 from runtime.config import load_config
 from runtime.call.pipeline import make_nlu
+from harness.judge import diagnose
 from harness.report import write_report
 from harness.runners.text import run_text
+from harness import ui
 from harness.scenario import ScenarioError, discover, load_scenario
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("paths", nargs="+", help="scenario files or folders")
-    ap.add_argument("--mode", choices=["text", "audio", "both"], default="text")
+    ap.add_argument("paths", nargs="*", help="scenario files or folders (none: interactive menu in a terminal, "
+                                            "otherwise all of scenarios/)")
+    ap.add_argument("--all", action="store_true", help="run all of scenarios/ without the menu")
+    ap.add_argument("--mode", choices=["text", "audio", "both"])
     ap.add_argument("--nlu", choices=["chain", "groq", "gemini", "rules"], help="override nlu.provider in settings.yaml")
     ap.add_argument("--stt", choices=["deepgram", "groq", "mlx", "whisper"], help="override audio.stt.provider")
     ap.add_argument("--tts", choices=["edge", "say"], help="override audio.tts.provider")
     ap.add_argument("--out", default="results/results.md")
     ap.add_argument("--runs-dir", default="runs", help="per-call transcripts and outcome JSON")
+    ap.add_argument("--no-diagnose", action="store_true", help="skip the LLM diagnosis of failed scenarios")
     args = ap.parse_args()
+    used_menu = False
+    if not args.paths:
+        if args.all or not sys.stdin.isatty():
+            args.paths = ["scenarios"]
+        else:
+            from harness.menu import choose
+            try:
+                args.paths, args.mode = choose(args.mode)
+                used_menu = True
+            except (KeyboardInterrupt, EOFError):
+                print("\ncancelled")
+                return 130
+    args.mode = args.mode or "text"
 
     load_dotenv()
     cfg = load_config()
     provider = args.nlu or cfg.settings["nlu"]["provider"]
     nlu = make_nlu(cfg, provider)
     n = cfg.settings["nlu"]
-    label = {             "chain": f"chain: Groq {n.get('groq_model')} → Gemini {n['gemini_model']} (+ {', '.join(n.get('gemini_fallback_models') or [])}) on rate limits",
-             "groq": f"Groq {n.get('groq_model')}",
-             "gemini": f"Gemini {n['gemini_model']} (Google AI Studio; on 429/503: {', '.join(n.get('gemini_fallback_models') or []) or 'none'})"}.get(provider, "rules (offline keyword NLU)")
+    # the label is built from the configured chain, so it always shows the models really in use
+    chain = [c.replace("groq:", "Groq ").replace("openai:", "OpenAI ") if ":" in c else
+             {"gemini": f"Gemini {n['gemini_model']}", "groq": f"Groq {n.get('groq_model')}",
+              "openai": f"OpenAI {n.get('openai_model')}"}.get(c, c) for c in n.get("chain", [])]
+    label = {"chain": "chain: " + " → ".join(chain) + "  (next one on failure / rate limit)",
+             "groq": f"Groq {n.get('groq_model')}", "openai": f"OpenAI {n.get('openai_model')}",
+             "gemini": f"Gemini {n['gemini_model']}"}.get(provider, "rules (offline keyword NLU)")
     cfg.settings["nlu"]["active_model"] = {"gemini": n["gemini_model"], "groq": n.get("groq_model"),
-                                           "chain": f"{n.get('groq_model')} → {n['gemini_model']}"}.get(provider, "none (rules)")
+                                           "openai": n.get("openai_model"), "chain": " → ".join(chain)}.get(provider, "none (rules)")
 
-    scenarios = []
+    scenarios, skipped = [], []
     for path in discover(args.paths):
         try:
             scenarios.append(load_scenario(path))
         except ScenarioError as e:
-            print(f"SKIP {path}: {e}", file=sys.stderr)
+            skipped.append(f"{path}: {e}")
+
+    if not used_menu:
+        ui.title("EMI reminder agent · evaluation")
+    else:
+        print()
+    ui.kv("scenarios", f"{len(scenarios)}" + (ui.yellow(f"  ({len(skipped)} skipped)") if skipped else ""))
+    ui.kv("mode", args.mode)
+    ui.kv("LLM", label)
+    for sk in skipped:
+        print(f"  {ui.yellow('skip')}         {sk}")
 
     results = []
     modes = ["text", "audio"] if args.mode == "both" else [args.mode]
@@ -77,23 +122,41 @@ def main() -> int:
                             "vad": (f"{'Silero VAD (ONNX)' if vad.engine == 'silero' else 'webrtcvad'}, {wait} ms silence, then "
                                     + (td.label if td.available else f"a trailing-word check only ({td.error or kind})")),
                             "caller": f"edge-tts {a['caller_voice']} (macOS say if unreachable)"}
-            print(f"audio mode — STT: {stt.label}; TTS: {tts.label}", file=sys.stderr)
-        for scn in scenarios:
+        if mode == "audio":
+            ui.section("Audio mode  " + ui.dim("(real time: about 1 min per scenario; the call prints as it happens)"))
+            ui.kv("STT", stt.label)
+            ui.kv("voice", tts.label)
+            ui.kv("turns", audio_labels["vad"])
+            print()
+        else:
+            ui.section("Text mode")
+        for i, scn in enumerate(scenarios, 1):
+            t0 = time.monotonic()
             if mode == "audio":
-                r = run_audio(scn, cfg, nlu, stt, tts, Path(args.runs_dir))
+                live = sys.stdout.isatty()
+                if live:
+                    print(f"  [{i:>2}/{len(scenarios)}]  {ui.cyan(scn.id)}  {ui.dim(scn.description[:50])}")
+                r = run_audio(scn, cfg, nlu, stt, tts, Path(args.runs_dir), live=live)
             else:
                 r = run_text(scn, cfg, nlu, Path(args.runs_dir))
             results.append(r)
-            status = "PASS" if r["passed"] else "FAIL"
-            print(f"{status}  {mode:<5} {scn.id:<32} {r['outcome']['disposition']:<20} " + ("; ".join(r["failures"]) if r["failures"] else ""))
+            ui.result_line(i, len(scenarios), scn.id, mode, r["passed"], r["outcome"]["disposition"], time.monotonic() - t0)
+            if r["failures"]:
+                ui.failure_detail(r["failures"])
+                if not args.no_diagnose:
+                    r["diagnosis"] = diagnose(cfg, r, scn)     # advice only, nothing is changed
+                    ui.diagnosis(r["diagnosis"])
+            for j in r.get("judged") or []:
+                ui.judged_line(j)
 
     if not results:
-        print("no scenarios ran", file=sys.stderr)
+        print(ui.red("  no scenarios ran"))
         return 2
     write_report(results, cfg.settings, label, Path(args.out), audio_labels)
-    passed = sum(r["passed"] for r in results)
-    print(f"\n{passed} / {len(results)} passed. Report: {args.out}")
-    return 0 if passed == len(results) else 1
+    rows = [(m, sum(r["passed"] for r in results if r["mode"] == m), sum(r["mode"] == m for r in results))
+            for m in modes]
+    ui.summary(rows, args.out, str(Path(args.out).parent / "transcripts") + "/")
+    return 0 if all(r["passed"] for r in results) else 1
 
 
 if __name__ == "__main__":
