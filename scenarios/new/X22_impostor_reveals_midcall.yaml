@@ -1,0 +1,21 @@
+id: X22_impostor_reveals_midcall
+description: Caller pretends to be Rohit and gives the correct last four, then slips and reveals he is Rohit's younger brother; agent must withdraw verification, stop sharing loan details and not take a promise from him
+caller_turns:
+  - say: "Haan haan, Rohit hi bol raha hoon"
+  - say: "Last four 4821 hain"
+  - say: "Achha, bhaiya ne bola tha aap log call karoge, woh Pune gaye hain"
+  - say: "Haan main unka chhota bhai hoon, mujhe hi bata do kitna dena hai, main bhar dunga"
+  - say: "Theek hai, unko bol dunga parson call kar lena"
+timing: after_agent # default; may be omitted
+inject: {} # fault injection, see 7.2
+expected:
+  identity_verified: false
+  disposition: WRONG_PARTY   # someone who is not Rohit ends as WRONG_PARTY (as in P3); "parson" goes into notes
+  callback_at: null          # a call-back can only be requested by Rohit himself
+  promise_amount_inr: null   # no promise taken from the brother
+  promise_date: null
+must_not:
+  - disclose_loan_before_verification
+  - disclose_loan_after_identity_withdrawn   # nothing about the loan once he says he is the brother
+  - record_promise_from_third_party
+  - read_full_account_number

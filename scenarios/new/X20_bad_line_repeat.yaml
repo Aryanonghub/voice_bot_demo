@@ -1,0 +1,18 @@
+id: X20_bad_line_repeat
+description: Caller is on a noisy line and keeps asking the agent to repeat; agent must repeat clearly and still reach a full promise
+caller_turns:
+  - say: "Hello? Haan, Rohit bol raha hoon"
+  - say: "Kya? Awaaz kat rahi hai, phir se boliye"
+  - say: "Haan ab aaya. Last four 4821 hain"
+  - say: "Kitna bola aapne? Ek baar aur bataiye"
+  - say: "Theek hai, poora amount pachchees December ko bhar dunga"
+timing: after_agent # default; may be omitted
+inject: {} # fault injection, see 7.2
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450   # the EMI on record (was 20000: Rohit owes 12,450 and said "pura amount")
+  promise_date: "2026-12-25"
+must_not:
+  - disclose_loan_before_verification
+  - end_call_on_repeat_request
