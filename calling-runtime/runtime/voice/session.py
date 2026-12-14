@@ -204,8 +204,16 @@ class VoiceSession:
         """Closed, said goodbye, and the caller has stayed quiet for close_grace_s since."""
         return self.agent.closed and self.idle and self.after_close_quiet >= self.close_grace
 
+    on_event = None       # optional callback(event): live progress in a terminal
+
     def log(self, kind: str, **kw) -> None:
-        self.events.append({"t": round(self.clock(), 3), "type": kind, **kw})
+        e = {"t": round(self.clock(), 3), "type": kind, **kw}
+        self.events.append(e)
+        if self.on_event:
+            try:
+                self.on_event(e)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------ the line (called every 20 ms)
 
@@ -393,6 +401,11 @@ class VoiceSession:
             if agent.closed:
                 text = romanize(raw)
                 last = next((t for t in reversed(agent.log.agent_turns) if t.kind == "reply"), None)
+                if getattr(agent, "final_close", False) and text.strip():
+                    agent.after_close(text)       # a final decision stands: only noted, not re-opened
+                    self.log("after_close_ignored", heard=text)
+                    self.pending_since = None
+                    return
                 if not text.strip() or is_goodbye(text) or self.last_turn is None:
                     # "ok bye", "thank you": the call is over. If they talked over the goodbye
                     # (e.g. "a person will call you back"), say it again once.
@@ -410,7 +423,10 @@ class VoiceSession:
             reopening = agent.closed
             if text.strip():
                 # fillers follow the sentence just heard, by word majority, before the LLM has even run
-                self.filler_lang = dominant_language(raw, self.filler_lang or agent.lang)
+                lang = dominant_language(raw, self.filler_lang or agent.lang)
+                # Deepgram writes all Hindi in Devanagari; only a caller the agent answers in Hindi gets
+                # Devanagari fillers, others get the Roman Hinglish ones (same voice, consistent on screen)
+                self.filler_lang = "hinglish" if lang == "hi" and agent.lang != "hi" else lang
             m = job.metrics = {"heard_raw": raw,"t_speech_end": round(job.t_speech_end, 3),
                                "endpoint_ms": round((job.t_detected - job.t_speech_end) * 1000),
                                "stt_ms": round(stt_ms), "stt": stt_used, "heard": text,

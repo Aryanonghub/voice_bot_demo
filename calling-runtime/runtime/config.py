@@ -1,4 +1,4 @@
-"""Loads config/ (customer record, settings) and calling-runtime/prompts/ (LLM prompts, every fixed
+"""Loads config/ (customer record, settings, lender policy) and calling-runtime/prompts/ (LLM prompts, every fixed
 agent line). Nothing else reads these files."""
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ class Config:
     replies: dict
     nlu_system_prompt: str
     responder_prompt: str = ""
+    policy: dict | None = None        # config/policy.yaml: dispositions, extra fields, plain-text rules
 
 
 def _read_yaml(path: Path) -> dict:
@@ -61,4 +62,5 @@ def load_config(config_dir: str | None = None) -> Config:
         replies=_read_yaml(PROMPTS_DIR / "replies.yaml"),
         nlu_system_prompt=(PROMPTS_DIR / "nlu_system.md").read_text(encoding="utf-8"),
         responder_prompt=(PROMPTS_DIR / "responder_system.md").read_text(encoding="utf-8"),
+        policy=_read_yaml(d / "policy.yaml") if (d / "policy.yaml").exists() else None,
     )

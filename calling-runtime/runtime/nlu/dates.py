@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from runtime.nlu.hindi_numbers import _UNITS, _TOKEN
+from runtime.nlu.hindi_numbers import _TOKEN, _unit
 
 _WEEKDAYS = {
     0: ["monday", "somvaar", "somvar", "somwar", "somwaar", "सोमवार"],
@@ -65,7 +65,7 @@ def _month_day(today: dt.date, month: int, day: int) -> dt.date | None:
 def _small_number(tok: str) -> int | None:
     if tok.isdigit():
         return int(tok)
-    v = _UNITS.get(tok)
+    v = _unit(tok)   # same spelling-tolerant lookup as amounts ("pachchees" = "pachchis" = 25)
     return int(v) if v is not None else None
 
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 INTENTS = [
     "promise_full", "partial", "already_paid", "callback", "human", "refuse", "ask_details",
-    "confirm_yes", "confirm_no", "backchannel", "provide_info", "handover", "off_topic", "other",
+    "confirm_yes", "confirm_no", "backchannel", "provide_info", "handover", "off_topic", "ask_if_bot", "stop_calling", "repeat", "other",
 ]
 
 

@@ -27,11 +27,38 @@ P_OTHER = (r"\b(wife|biwi|patni|husband|pati|bhai|brother|sister|behen|mother|ma
            r"colleague|dost|friend)\b|main unki|main unka|unki (wife|biwi|patni)|woh (ghar|office|bahar|kaam)|wo (ghar|office|bahar|kaam)|"
            r"vo (ghar|office|bahar|kaam)|he'?s not (here|home|available)|he is (at work|not)|not (here|home|available) right now|"
            r"वो (घर|ऑफिस|बाहर)|पत्नी|बेटा|बेटी")
+# The speaker says THEY are someone else ("main unka chhota bhai hoon", "I'm his brother", "main Rohit
+# nahi hoon"). Stricter than P_OTHER, which also matches "mere papa hospital mein hain" said by Rohit.
+P_SELF_NOT_ROHIT = (r"\bmain (unka|unki|unke|rohit (ka|ki|ke)|rohit ji (ka|ki|ke))\b|main rohit nahi|rohit nahi (hoon|hu|hun)|"
+                    r"i'?m (his|rohit'?s)\b|i am (his|rohit'?s|not rohit)|this is (his|rohit'?s) (wife|brother|son|father|mother|sister)")
+
+
+def says_not_rohit(text: str) -> bool:
+    return bool(re.search(P_SELF_NOT_ROHIT, text.lower()))
+
+
 P_ROHIT = r"\b(haan|han|ha|ji|yes|yeah)\W+(ji\W+)?(main\W+)?rohit\b|rohit (hoon|hu|hun)\b|rohit (bol|speaking|here)|this is rohit|i am rohit|i'?m rohit|main rohit|main hi rohit|haan.{0,15}bol raha|speaking|रोहित बोल|मैं रोहित|bol raha hoon"
 # Obviously unrelated to the call: arithmetic, general knowledge, chit-chat topics.
 P_OFF_TOPIC = (r"\d+\s*(into|plus|minus|times|multiplied by|divided by|x|\*|/|\+|-)\s*\d+|"
                r"\b(capital of|weather|mausam|cricket|score|match|joke|chutkula|movie|film|song|gaana|news|"
                r"prime minister|who are you dating|recipe|tell me a story)\b")
+# "Stop calling me" (an opt-out, the opposite of a call-back request)
+P_STOP_CALLING = (r"(call|phone|fon)\s*(mat|na|nahi|nahin|band)\b|mat (call|phone)|call karna band|"
+                  r"band (karo|kar do|kardo|kariye|karein|kare|ki?ji?y?e)\b|"          # kijiye / kijie / kijye
+                  r"baa?r[- ]?baa?r (call|phone)|(teen|tin|do|char|chaar)[- ]?(teen|tin|do|char|chaar)? ?baa?r (call|phone)|"
+                  r"stop calling|(don'?t|do not|never) call (me|again)|stop (these|the) calls|harass")
+# "Didn't hear you, say it again" (bad line). Only when that is all they said: "Hello? haan, Rohit bol
+# raha hoon" answers the question and is not a repeat request.
+P_REPEAT = (r"^\W*(hello|helo|hallo|haan\?|kya|kya\?|ji\?|sorry|pardon|what|huh)\W*$|phir se (bol|bata|kah)|"
+            r"(dobara|dubara|ek baar aur|ek bar aur|fir se) (bol|bata|kah|sun)|(awaaz|aavaaz|aawaz|avaaz|voice) "
+            r"(cut|kat|nahi aa|nahi a|toot|break)|sunai nahi|suna nahi|samjha nahi.{0,10}(phir|dobara)|"
+            r"kitna bola|kya bola|kya kaha|(say|repeat) (that|it) again|come again|can'?t hear|cannot hear|"
+            r"didn'?t (hear|catch)|you'?re breaking|line (is )?(bad|breaking)")
+# "Are you a robot / a real person?" (a question about the agent, not a request for a human)
+P_ASK_BOT = (r"\b(aap|tum|you)\b.{0,25}\b(insaan|insan|human|real|asli|robot|bot|machine|ai|computer)\b.{0,20}"
+             r"\b(ho|hain|hai|hoon|are|is)\b|\b(are you|r u)\b.{0,15}\b(human|real|robot|bot|machine|ai|a person)\b|"
+             r"\b(robot|bot|machine|ai)\b.{0,10}\b(ho|hai|hain)\s*(kya|\?)|\bkya\b.{0,15}\b(robot|bot|machine|ai)\b|"
+             r"\b(am i|i am) (talking|speaking) (to|with) (a |an )?(machine|robot|bot|ai|computer|real person|human)\b")
 # A third party passing the phone to Rohit ("woh aa gaye", "de rahi hoon", "here he is").
 P_HANDOVER = (r"\b(aa ?gaye|aa ?gae|aa ?gaya|aa ?gya|aa rahe hain|aa gaye hain|(phone|baat) (de|kara|karwa)\w*|"
               r"de (rahi|raha) (hoon|hun|hu)|deti (hoon|hun)|deta (hoon|hun)|bula(ti|ta) (hoon|hun)|bula (rahi|raha)|"
@@ -47,7 +74,7 @@ P_PAID = (r"already paid|i (have )?paid|i'?ve paid|pay kar (diya|di|chuka)|kar d
           r"भर दिया|कर दिया|जमा कर")
 P_REFUSE = (r"nahi de (sakta|sakti|paunga|paungi)|nahi kar (sakta|sakti|paunga|paungi)|can'?t pay|cannot pay|won'?t pay|"
             r"will not pay|nahi (dunga|dungi|bharunga|bharungi)|paise nahi|paisa nahi|no money|job (chali|gayi|lost)|"
-            r"naukri (chali|gayi)|nahi bhar|नहीं दे सकता|पैसे नहीं")
+            r"naukri (chali|gayi)|nahi bhar|kuc?hh? (bhi )?nahi (hai )?(dene|bharne|pay)|नहीं दे सकता|पैसे नहीं")
 P_PARTIAL = r"\bbaaki\b|\bbaki\b|\brest\b|remaining|\baadha\b|\bhalf\b|\bthoda\b|\bpart\b|instal|kisht|बाकी|आधा|थोड़ा"
 P_PAYVERB = r"pay|kar (dunga|dungi|denge|doonga)|de (dunga|dungi|denge|doonga)|bhar (dunga|dungi|denge|doonga)|dunga|dungi|denge|jama|भर दूँगा|दे दूँगा|कर दूँगा|tak"
 P_ASK = (r"kitna|how much|kis baare|kis cheez|kyun call|kyu call|what is (this|it) about|why are you calling|kya baat|"
@@ -127,6 +154,13 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
 
     if f.wrong_number:
         f.intent = "other"
+    elif (_has(P_REPEAT, low) and len(low.split()) <= 8 and not (f.last4 or f.birth_year or dates or amounts)
+          and not _has(r"\b(rohit|bol raha|bol rahi|speaking)\b", low)):
+        f.intent = "repeat"
+    elif _has(P_STOP_CALLING, low) and not _has(r"\b(baad|later|shaam|kal|evening|tomorrow) (mein|me|ko)? ?(call|phone)", low):
+        f.intent = "stop_calling"
+    elif _has(P_ASK_BOT, low) and not _has(r"connect|transfer|baat karni|baat karao|talk to|speak to|manager", low):
+        f.intent = "ask_if_bot"
     elif _has(P_OFF_TOPIC, low) and not _has(P_PAYVERB, low):   # "aaj ka score?" is not a payment date
         f.intent = "off_topic"
     elif _has(P_HANDOVER, low) and (f.speaker == "other" or expecting in ("identity", "third_party")):

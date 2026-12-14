@@ -134,3 +134,50 @@ def test_off_topic_guardrail_rules():
 def test_filler_language_by_majority(text, expected):
     from runtime.nlu.language import dominant_language
     assert dominant_language(text, "hinglish") == expected
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("Ek minute, aap insaan ho ya koi robot ho?", "ask_if_bot"),
+    ("Are you a robot?", "ask_if_bot"),
+    ("am I talking to a machine?", "ask_if_bot"),
+    ("I don't want to talk to a machine. Connect me to a real person.", "human"),   # a request, not a question
+    ("Mujhe kisi insaan se baat karni hai", "human"),
+])
+def test_ask_if_bot_vs_wants_human(text, intent):
+    from runtime.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    assert understand(text, dt.date(2026, 12, 15), tz, 12450, "hinglish", "plan").intent == intent
+
+
+
+@pytest.mark.parametrize("text", [
+    "Dekhiye, aap log din mein teen-teen baar call karte ho, yeh band kijiye",
+    "dekh aap log din men tin tin baar call karte ho, yah band kijie.",       # as Deepgram spelled it
+    "main khud app se pay kar dunga. ab dobaara call mat karna.",
+    "Please stop calling me",
+])
+def test_stop_calling_any_spelling(text):
+    from runtime.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    assert understand(text, dt.date(2026, 12, 15), tz, 12450, "hinglish", "plan").intent == "stop_calling"
+
+
+def test_call_me_later_is_not_stop_calling():
+    from runtime.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    assert understand("Abhi gaadi chala raha hoon, shaam ko call karna", dt.date(2026, 12, 15), tz, 12450,
+                      "hinglish", "plan").intent == "callback"
+
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Hello?", "repeat"), ("kya?", "repeat"), ("aavaaz cut rahi hai phir se bolie.", "repeat"),
+    ("kitna bola aapne? ek baar aur bataaie.", "repeat"), ("Sorry, I can't hear you", "repeat"),
+    ("Hello? haan, rohit bol raha hun.", None),            # answered the question: not a repeat request
+    ("Last 4 chaar hazaar aath sau ikkis hai", None),
+])
+def test_repeat_request(text, want):
+    from runtime.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    got = understand(text, dt.date(2026, 12, 15), tz, 12450, "hinglish", "verification").intent
+    assert (got == "repeat") == (want == "repeat"), got

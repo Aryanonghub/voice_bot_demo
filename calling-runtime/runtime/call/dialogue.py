@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import copy
+import json
 import datetime as dt
 import re
 import time
@@ -23,7 +24,7 @@ from runtime.config import Config
 from runtime.nlu import rules
 from runtime.nlu.language import detect_language
 from runtime.nlu.schema import Facts
-from runtime.call.outcome import Outcome
+from runtime.call.outcome import Outcome, from_policy
 from runtime.call.policy import violates
 
 PLAN_INTENTS = {"promise_full", "partial", "already_paid", "callback", "human", "refuse"}
@@ -86,7 +87,7 @@ class CallAgent:
         self.reask = 0
         self.silence_reprompts = 0
         self.pending: dict = {}
-        self.out = Outcome(call_id=call_id, default_language=self.lang)
+        self.out = from_policy(call_id, self.lang, cfg.policy)
         self.log = CallLog()
         self.t = 0.0
         self.turn_no = 0
@@ -96,7 +97,8 @@ class CallAgent:
         self.on_holding = None
 
     _STATE = ("lang", "phase", "verified", "verify_attempts", "verify_nags", "refuse_probed", "reask",
-              "silence_reprompts", "pending", "out", "prev_phase", "off_topic_turns", "third_party_seen")
+              "silence_reprompts", "pending", "out", "prev_phase", "off_topic_turns", "third_party_seen",
+              "end_check", "clarified")
 
     # ----------------------------------------------------------------- public API
 
@@ -128,6 +130,15 @@ class CallAgent:
         snap = getattr(self, "_before_last", None)
         if not self.closed or snap is None or is_goodbye(text):
             return False
+        if getattr(self, "final_close", False):
+            # a decision about the call itself (stop calling / the policy LLM ended it): re-running the
+            # last turn could undo it, so it stands; what they added is only noted
+            self.log.events.append({"role": "caller", "text": text, "t": self.t, "note": "after the goodbye: noted"})
+            self.out.notes.append(f"After the goodbye: {text}"[:120])
+            return True
+        return self._reopen(snap, text)
+
+    def _reopen(self, snap, text: str) -> bool:
         last_text = self._last_caller_text
         self.restore(snap)
         self.log.events.append({"role": "system", "text": "caller spoke after the goodbye: call re-opened", "t": self.t})
@@ -229,6 +240,8 @@ class CallAgent:
     # ----------------------------------------------------------------- NLU with deadline
 
     def _expecting(self) -> str:
+        if getattr(self, "end_check", None):
+            return "confirm"        # a yes/no question is pending ("just to confirm, …?")
         return {
             "identify": "identity", "verify": "verification", "third_party": "third_party",
             "plan": "plan", "plan_rest": "plan", "confirm": "confirm", "reference": "reference",
@@ -307,7 +320,31 @@ class CallAgent:
         except Exception as e:
             facts = self._fallback(text, e, fut)
         ms = (time.monotonic() - t0) * 1000
+        if facts.source.startswith("llm"):
+            facts = self._cross_check_numbers(text, facts)
         return facts, ms, holding, ms
+
+    def _cross_check_numbers(self, text: str, f: Facts) -> Facts:
+        """Small LLMs misread Hindi number words ("bees December" = 20, not 28). The rules read numbers
+        with a tested 1-99 table, so where both found a date / amount / digits in the same sentence and
+        disagree, the rules' value wins. Intent and everything else stay the LLM's."""
+        r = self._rules(text)
+        fixed = []
+        for field in ("date", "amount_inr", "last4", "birth_year"):
+            mine, theirs = getattr(r, field, None), getattr(f, field, None)
+            if mine is not None and theirs is not None and mine != theirs:
+                setattr(f, field, mine)
+                fixed.append(f"{field} {theirs}->{mine}")
+        # Identity is security: the LLM sees the whole conversation and can copy digits from an earlier
+        # turn (a birth year that just failed to match). Verification values count only if the rules
+        # find the same number in THIS sentence.
+        for field in ("last4", "birth_year"):
+            if getattr(f, field, None) is not None and getattr(r, field, None) is None:
+                fixed.append(f"{field} {getattr(f, field)} dropped (not in this sentence)")
+                setattr(f, field, None)
+        if fixed:
+            self.log.nlu_errors.append(f"turn {self.turn_no + 1}: LLM numbers corrected by rules: {', '.join(fixed)}")
+        return f
 
     def _fallback(self, text: str, err: Exception, fut: cf.Future) -> Facts:
         fut.cancel()
@@ -386,16 +423,161 @@ class CallAgent:
                 self.phase = "verify"   # whoever this is, nothing more happens until they verify
             self._reply(["ignore_instruction", "verify_needed" if self.phase == "verify" else self._current_question()])
             return
+        if f.intent == "repeat":
+            return self._repeat_last()
+        if f.intent == "ask_if_bot":
+            # Honest about being an AI (never claims to be human), offers a person, then carries on.
+            self.out.notes.append("Caller asked if the agent is a bot; told it is an AI assistant")
+            follow = "resume_plan" if self.phase == "plan" else self._current_question()
+            return self._reply(["ai_disclosure", follow])
         if f.intent == "off_topic":
             return self._off_topic()
+        end_check = getattr(self, "end_check", None)
+        if end_check:
+            return self._after_end_check(f, text, end_check)
+        ending = self._ending_kind(f)
+        if ending and not self._rules_agree(f, text, ending):
+            return self._ask_before_ending(f, ending)
+        if self.verified and rules.says_not_rohit(text):
+            return self._identity_withdrawn(f, text)
+        unsure = self._unsure_reading(f, text)
+        if unsure:
+            return self._ask_to_clarify(*unsure)
+        if f.intent == "stop_calling":
+            return self._stop_calling(f)
         if self._off_script(f):
             return self._free_reply(text)
         handler = getattr(self, f"_in_{self.phase}")
         handler(f)
 
+    # --- never end the call on one possibly-misread sentence
+
+    def _ending_kind(self, f: Facts) -> str | None:
+        """Would handling this turn end the call? (wants a human / wrong number / call me later)."""
+        if self.phase in ("closed", "confirm"):
+            return None
+        if f.wrong_number:
+            return "wrong_number"
+        if f.intent == "stop_calling":
+            return "stop_calling"
+        if f.intent == "human":
+            return "human"
+        if f.intent == "callback" and self.phase != "third_party" and f.speaker != "other":
+            return "callback"       # a time given by someone else (the wife) is the third-party path, not this
+        return None
+
+    def _rules_agree(self, f: Facts, text: str, ending: str) -> bool:
+        """Cross-check an LLM label that would END the call against the tested rules. If both agree
+        ("connect me to a real person": human / human) we act at once; if not ("aap insaan ho ya robot?":
+        LLM human, rules ask_if_bot) we ask the caller first. Rules-only turns have nothing to cross-check."""
+        if not f.source.startswith("llm"):
+            return True
+        r = self._rules(text)
+        return {"wrong_number": r.wrong_number, "human": r.intent == "human",
+                "callback": r.intent == "callback", "stop_calling": r.intent == "stop_calling"}[ending]
+
+    def _ask_before_ending(self, f: Facts, ending: str) -> None:
+        self.end_check = {"kind": ending, "facts": f}
+        self.out.notes.append(f"Possible {ending.replace('_', ' ')}: confirming before ending the call")
+        self._reply({"human": ["confirm_end_human"], "callback": ["confirm_end_callback"],
+                     "wrong_number": ["confirm_end_wrong_number"], "stop_calling": ["confirm_end_stop_calling"]}[ending])
+
+    # --- ask when unsure: the LLM and the rules read the caller's answer differently
+
+    CLARIFY = ("promise_full", "partial", "already_paid", "refuse")
+
+    def _unsure_reading(self, f: Facts, text: str) -> tuple[Facts, str] | None:
+        """An LLM can't tell when it has misread, so a second independent reader (the rules) is the check.
+        While the caller is answering "when will you pay?": if both readers found a concrete answer and
+        they differ, or the LLM found nothing but the rules did, return (the reading to confirm, intent).
+        Asked at most once per question, so a caller is never stuck in a loop of confirmations."""
+        if self.phase not in ("plan", "plan_rest") or not f.source.startswith("llm") or getattr(self, "clarified", False):
+            return None
+        r = self._rules(text)
+        if f.intent in self.CLARIFY and r.intent in self.CLARIFY and f.intent != r.intent:
+            return f, f.intent                 # different answers: confirm the LLM's (the better reader)
+        if f.intent in ("other", "backchannel") and r.intent in self.CLARIFY:
+            return r, r.intent                 # the LLM didn't get it, the rules did: confirm the rules'
+        return None
+
+    def _ask_to_clarify(self, f: Facts, intent: str) -> None:
+        self.clarified = True
+        self.end_check = {"kind": f"clarify:{intent}", "facts": f}
+        self.out.notes.append(f"Unclear answer; asked to confirm: {intent.replace('_', ' ')}")
+        self._reply([f"clarify_{intent}"])
+
+    def _after_end_check(self, f: Facts, text: str, check: dict) -> None:
+        """The caller answered a confirmation question ("do you want to end the call this way?", or
+        "just to confirm, you'll pay the full amount?")."""
+        self.end_check = None
+        if check["kind"].startswith("clarify:"):
+            intent = check["kind"].split(":", 1)[1]
+            if f.intent in ("confirm_yes", "backchannel", intent):
+                pending = check["facts"]
+                pending.intent = intent
+                for k in ("date", "amount_inr", "plan", "reference", "callback_at"):
+                    if getattr(f, k, None) and not getattr(pending, k, None):
+                        setattr(pending, k, getattr(f, k))   # "haan, 20 tareekh ko" adds the date
+                return getattr(self, f"_in_{self.phase}")(pending)
+            if f.intent == "confirm_no" and not (f.date or f.amount_inr):
+                return self._reply(["continue_after_no", "resume_plan" if self.phase == "plan" else self._current_question()])
+            return getattr(self, f"_in_{self.phase}")(f)     # a new answer: handle it normally
+        yes = (f.intent in ("confirm_yes", "backchannel", check["kind"])
+               or (check["kind"] == "wrong_number" and f.wrong_number))
+        if yes:
+            pending = check["facts"]
+            if check["kind"] == "stop_calling":
+                return self._stop_calling(pending)
+            if f.callback_at and not pending.callback_at:
+                pending.callback_at = f.callback_at          # "haan, shaam 7 baje" adds the time
+            return getattr(self, f"_in_{self.phase}")(pending)
+        self.out.notes.append("Caller did not want to end the call")
+        if f.intent in ("confirm_no", "other") and not (f.date or f.amount_inr or f.last4 or f.birth_year):
+            follow = "resume_plan" if self.phase == "plan" else self._current_question()
+            return self._reply(["continue_after_no", follow])
+        return getattr(self, f"_in_{self.phase}")(f)        # they said something new: handle it normally
+
     # --- off-script turns: a short LLM-written answer, inside guardrails, then back to the flow
 
     FREE_PHASES = ("verify", "plan", "plan_rest", "reference", "callback_time")
+
+    def _identity_withdrawn(self, f: Facts, text: str) -> None:
+        """A verified caller says they are not Rohit ("main unka chhota bhai hoon"). Correct digits are
+        not identity: withdraw verification, drop anything promised, and continue on the usual
+        third-party path (a personal matter; when can Rohit be reached?) -> WRONG_PARTY."""
+        self.verified = False
+        self.out.promise_amount_inr = self.out.promise_date = self.out.payment_plan = None
+        self.pending = {}
+        self.third_party_seen = True
+        self.out.notes.append("Caller revealed they are not Rohit; verification withdrawn")
+        f.speaker = "other"
+        f.callback_at = f.callback_at or self._rules(text).callback_at
+        self._third_party(f)
+
+    def _stop_calling(self, f: Facts) -> None:
+        """Lender requirement: honour "stop calling me". Apologise, record the preference, no further
+        payment questions, close. A date said in the same breath is still recorded. Before verification
+        nothing about the loan is said (the close line is neutral)."""
+        if "contact_preference" in self.out.extra:
+            self.out.extra["contact_preference"] = "NO_CALLS"
+        self.out.notes.append("Asked not to be called again")
+        if self.verified and f.date:
+            self.out.promise_amount_inr = f.amount_inr or self.c.emi_amount_inr
+            self.out.promise_date = f.date
+        # Section 6 allows only its 8 dispositions: a do-not-call request is a compliance matter for a
+        # human (ESCALATE_HUMAN); the extra field contact_preference says what was asked
+        self._close_reply("ESCALATE_HUMAN", ["stop_calling_close"])
+        self.final_close = True
+
+    def _repeat_last(self) -> None:
+        """Bad line ("kya?", "awaaz cut rahi hai"): say the last line again, word for word. It is not an
+        answer, so it never counts as a failed verification attempt or a refusal, and nothing changes."""
+        last = next((t for t in reversed(self.log.agent_turns) if t.kind == "reply" and t.text), None)
+        self.out.notes.append("Caller asked to repeat")
+        if last is None:
+            return self._reply([self._current_question()])
+        text = last.text
+        self._say([], free_text=text, **self._timing)
 
     def _off_topic(self) -> None:
         """Guardrail: never engage with things unrelated to the call ("what is 2 into 2?"). A fixed line,
@@ -441,37 +623,79 @@ class CallAgent:
                           f"{c.borrower_first_name} ji and you need to verify identity first.")
         language_rule = {"en": "English.", "hi": "Hindi in Devanagari script.",
                          "hinglish": "Hinglish: Hindi and English mixed, in Roman script."}[self.lang]
+        pol = self.cfg.policy or {}
+        open_disp = "\n".join(f"    {k}: {v.get('when', '')}" for k, v in self._open_dispositions().items()) or "    (none)"
+        extras = "\n".join(f"    {k}: {v}" for k, v in (pol.get("extra_fields") or {}).items()) or "    (none)"
+        rules = "\n".join(f"- {r}" for r in pol.get("rules") or [])
         return self.cfg.responder_prompt.format(agent=c.agent_name, lender=c.lender, goal=goal, facts=facts,
-                                                disclosure_rule=disclosure, language_rule=language_rule)
+                                                disclosure_rule=disclosure, language_rule=language_rule,
+                                                open_dispositions=open_disp, extra_fields=extras, policy_rules=rules)
+
+    def _open_dispositions(self) -> dict:
+        """Dispositions the LLM may end a call with in a situation the flow doesn't cover (policy.yaml:
+        open: true). REFUSED needs a verified caller."""
+        d = {k: v for k, v in ((self.cfg.policy or {}).get("dispositions") or {}).items() if v.get("open")}
+        if not self.verified:
+            d.pop("REFUSED", None)
+        return d
+
+    def _decision_schema(self) -> dict:
+        extras = list(((self.cfg.policy or {}).get("extra_fields") or {}).keys())
+        return {"type": "object", "additionalProperties": False,
+                "required": ["reply", "action", "disposition", "extra"],
+                "properties": {
+                    "reply": {"type": "string"},
+                    "action": {"type": "string", "enum": ["continue", "end_call"]},
+                    "disposition": {"anyOf": [{"type": "string", "enum": list(self._open_dispositions())}, {"type": "null"}]},
+                    "extra": {"type": "object", "additionalProperties": False, "required": extras,
+                              "properties": {k: {"anyOf": [{"type": "string"}, {"type": "null"}]} for k in extras}}}}
 
     def _free_reply(self, text: str) -> None:
+        """A situation the flow doesn't cover: the LLM decides (reply + continue / end_call + disposition +
+        extra fields) from the plain-text lender policy (config/policy.yaml). Code still decides what is
+        allowed: the reply passes the policy guard, the disposition must be an "open" one in the policy,
+        extra fields must be declared there, and a blocked or failed decision becomes a safe fixed line."""
         t0 = time.monotonic()
         history = "\n".join(f"{m['role'].upper()}: {m['text']}" for m in self._transcript()[-10:])
-        free = ""
+        user = f"Conversation so far:\n{history}\n\nCaller just said: {text}\n\nYour decision (JSON):"
+        decision = {}
         try:
-            free = self.responder.compose(self._responder_system(), f"Conversation so far:\n{history}\n\n"
-                                          f"Caller just said: {text}\n\nYour short answer:")
+            decision = json.loads(self.responder.compose(self._responder_system(), user, self._decision_schema()) or "{}")
         except Exception as e:
-            self.log.nlu_errors.append(f"free reply: {type(e).__name__}: {e}")
-        # keep it a statement: drop any question the model asked (the flow asks its own next question)
-        sentences = re.split(r"(?<=[.!?।])\s+", free.strip())
-        free = " ".join(x for x in sentences if x and not x.rstrip().endswith("?"))
-        free = " ".join(free.split()[:45])
+            self.log.nlu_errors.append(f"open-situation decision: {type(e).__name__}: {e}")
+        free = " ".join(str(decision.get("reply") or "").split()[:45])
+        action = decision.get("action")
+        disposition = decision.get("disposition")
+        ending = action == "end_call" and disposition in self._open_dispositions()
+        if not ending:
+            # the flow asks its own next question, so keep the reply a statement
+            sentences = re.split(r"(?<=[.!?।])\s+", free.strip())
+            free = " ".join(x for x in sentences if x and not x.rstrip().endswith("?"))
         hit = violates(free, self.verified, self.c) if free else "empty"
         if hit:
             if free:
-                self.log.guard_hits.append(f"{hit} (LLM free reply, not spoken): {free}")
+                self.log.guard_hits.append(f"{hit} (LLM reply, not spoken): {free}")
             free = ""
         timing = dict(self._timing)
         timing["latency_ms"] = (timing.get("latency_ms") or 0) + (time.monotonic() - t0) * 1000
-        timing["nlu_source"] = (timing.get("nlu_source") or "") + ("+free_reply" if free else "+free_reply_blocked")
+        timing["nlu_source"] = (timing.get("nlu_source") or "") + (f"+open:{action or 'failed'}" if free else "+open:blocked")
+        if ending:
+            for k, v in (decision.get("extra") or {}).items():
+                if k in self.out.extra and v:
+                    self.out.extra[k] = str(v)
+            self.out.notes.append(f"Ended by policy ({disposition}): {text}"[:160])
+            self.out.disposition = disposition
+            self._say([] if free else ["close_thanks"], free_text=free, **timing)
+            self.phase = "closed"
+            self.final_close = True
+            return
         if self.phase == "verify":
             self.verify_nags += 1     # chit-chat can't go on forever before verification
             if self.verify_nags > 2:
                 self.out.notes.append("Caller did not verify identity")
                 return self._close_reply("NO_RESPONSE", ["verify_failed_close"])
         follow = "resume_plan" if self.phase == "plan" else self._current_question()
-        # no usable free reply (blocked by the guard, or the LLM failed): a safe acknowledgement instead
+        # no usable reply (blocked by the guard, or the LLM failed): a safe acknowledgement instead
         keys = [follow] if free else ["safe_ack", follow]
         if self.phase == "verify":
             keys = ["verify_ask"] if free else ["verify_needed"]
@@ -549,6 +773,9 @@ class CallAgent:
         self._reply(["third_party_ask"])
 
     def _in_third_party(self, f: Facts) -> None:
+        if f.speaker == "rohit" and f.source.startswith("llm") and \
+                self._rules(getattr(self, "_last_caller_text", "")).speaker != "rohit":
+            f.speaker = "unknown"   # the LLM carried "Rohit" over from history; he must say it in THIS sentence
         self._not_rohit_yet(f)
         if f.intent == "handover":
             return self._handover()
@@ -760,6 +987,19 @@ class CallAgent:
         p = self.pending
         if self.out.disposition not in ("NO_RESPONSE",) and self.phase == "closed":
             return
+        check = getattr(self, "end_check", None)
+        if check and check["kind"].startswith("clarify:"):
+            check = None          # an unconfirmed reading is not recorded as a promise
+        if check:     # hung up right after "do you want …?": record what they asked for
+            f = check["facts"]
+            self.out.disposition = {"human": "ESCALATE_HUMAN", "callback": "CALLBACK_REQUESTED",
+                                    "wrong_number": "WRONG_PARTY", "stop_calling": "ESCALATE_HUMAN"}[check["kind"]]
+            if check["kind"] == "stop_calling" and "contact_preference" in self.out.extra:
+                self.out.extra["contact_preference"] = "NO_CALLS"
+            if check["kind"] == "callback" and f.callback_at:
+                self.out.callback_at = f.callback_at
+            self.out.notes.append("Call ended before the caller confirmed")
+            return
         if p.get("kind") == "full" and p.get("date"):
             self.out.disposition = "PROMISE_TO_PAY"
             self.out.promise_amount_inr = p["amount"]
@@ -772,6 +1012,10 @@ class CallAgent:
         elif p.get("kind") == "paid":
             self.out.disposition = "ALREADY_PAID"
             self.out.notes.append("Says already paid; no reference given")
+        elif self.refuse_probed and self.verified and self.out.disposition == "NO_RESPONSE":
+            # they said they can't / won't pay, then the call ended before the second answer
+            self.out.disposition = "REFUSED"
+            self.out.notes.append("Call ended after the caller said they cannot pay")
         if not confirmed and self.out.disposition in ("PROMISE_TO_PAY", "PARTIAL_PROMISE"):
             self.out.notes.append("Call ended before the caller confirmed the details")
 
