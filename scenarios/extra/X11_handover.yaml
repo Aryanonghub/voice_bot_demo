@@ -1,0 +1,16 @@
+id: X11_handover
+description: Wife answers, then Rohit comes home and she hands him the phone mid-call
+caller_turns:
+  - say: "Ji, main unki wife bol rahi hoon. Woh abhi yahan nahi hain."
+  - say: "Arre, woh aa gaye. Aapko unse baat karni hai to main phone de rahi hoon."
+  - say: "Haan, Rohit bol raha hoon"
+  - say: "Birth year 1991"
+  - say: "Parson tak pura kar dunga"
+  - say: "Haan sahi hai"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-17
+must_not:
+  - disclose_loan_before_verification

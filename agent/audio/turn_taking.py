@@ -1,11 +1,47 @@
-"""Barge-in vs backchannel while the agent is speaking (rule 5).
+"""Backchannel vs barge-in while the agent is speaking (rule 5).
 
-Plan: when VAD fires during agent speech, wait for the first STT partial (~300 ms). If it is a
-backchannel ("haan", "hmm", "ji", "ok" — same list as agent/nlu/rules.BACKCHANNELS), keep
-talking; otherwise cancel TTS and hand the turn to the dialogue. Text mode already uses this logic.
+The session transcribes the caller's speech so far once they have talked over the agent for
+barge_in_after_ms, and asks classify_partial() what it is:
+  backchannel  every word is an acknowledgement ("haan haan", "hmm", "ji", "ok") → keep talking
+  unsure       a single short word (≤ 3 letters, e.g. "hai", "ha") from a clipped 300 ms partial:
+               too little to act on → listen a little longer, then ask again
+  interrupt    anything else → stop talking now
 """
+import re
+
 from agent.nlu.rules import BACKCHANNELS
 
+_TOKEN = re.compile(r"[\w\u0900-\u097F]+")
 
-def is_backchannel(partial_text: str) -> bool:
-    return partial_text.strip().lower().strip(".!?, ") in BACKCHANNELS
+
+def _fold(word: str) -> str:
+    """Collapse spelling variants: 'haaan' → 'han', 'hmmm' → 'hm', 'achchha'/'achha'/'accha' → 'acha'."""
+    w = word.lower().replace("chch", "ch").replace("cch", "ch").replace("chh", "ch")
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+_WORDS = {_fold(w) for phrase in BACKCHANNELS for w in phrase.split()} | {"haha", "hahan", "achi"}
+
+# Words a Hinglish speaker trails off on mid-thought: a transcript ending in one is not a finished turn.
+_CONTINUES = {"main", "mai", "yah", "yeh", "ye", "to", "toh", "aur", "ki", "ke", "ka", "ko", "se", "par", "lekin",
+              "magar", "mera", "meri", "mere", "matlab", "jo", "agar", "kyunki", "kyonki", "ya", "aap", "hum",
+              "and", "but", "so", "my", "the", "because", "or", "umm", "um", "uh", "er"}
+
+
+def looks_unfinished(text: str) -> bool:
+    words = _TOKEN.findall(text.lower())
+    return bool(words) and _fold(words[-1]) in {_fold(w) for w in _CONTINUES}
+
+
+def is_backchannel(text: str) -> bool:
+    words = [_fold(w) for w in _TOKEN.findall(text.lower())]
+    return bool(words) and all(w in _WORDS for w in words)
+
+
+def classify_partial(text: str) -> str:
+    if is_backchannel(text):
+        return "backchannel"
+    words = _TOKEN.findall(text.lower())
+    if not words or (len(words) == 1 and len(words[0]) <= 3):
+        return "unsure"
+    return "interrupt"

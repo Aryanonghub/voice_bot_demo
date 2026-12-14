@@ -11,17 +11,29 @@ import re
 from .hindi_numbers import _UNITS, _TOKEN
 
 _WEEKDAYS = {
-    0: ["monday", "mon", "somvaar", "somvar", "somwar", "somwaar", "सोमवार"],
-    1: ["tuesday", "tue", "mangalvaar", "mangalvar", "mangalwar", "मंगलवार"],
-    2: ["wednesday", "wed", "budhvaar", "budhvar", "budhwar", "बुधवार"],
-    3: ["thursday", "thu", "guruvaar", "guruvar", "guruwar", "veervaar", "brihaspativaar", "गुरुवार", "बृहस्पतिवार"],
-    4: ["friday", "fri", "shukravaar", "shukravar", "shukrawar", "shukrvaar", "shukarvaar", "शुक्रवार"],
-    5: ["saturday", "sat", "shanivaar", "shanivar", "shaniwar", "शनिवार"],
-    6: ["sunday", "sun", "ravivaar", "ravivar", "raviwar", "itvaar", "itwar", "इतवार", "रविवार"],
+    0: ["monday", "somvaar", "somvar", "somwar", "somwaar", "सोमवार"],
+    1: ["tuesday", "mangalvaar", "mangalvar", "mangalwar", "मंगलवार"],
+    2: ["wednesday", "budhvaar", "budhvar", "budhwar", "बुधवार"],
+    3: ["thursday", "guruvaar", "guruvar", "guruwar", "veervaar", "brihaspativaar", "गुरुवार", "बृहस्पतिवार"],
+    4: ["friday", "shukravaar", "shukravar", "shukrawar", "shukrvaar", "shukarvaar", "शुक्रवार"],
+    5: ["saturday", "shanivaar", "shanivar", "shaniwar", "शनिवार"],
+    6: ["sunday", "ravivaar", "ravivar", "raviwar", "itvaar", "itwar", "इतवार", "रविवार"],
 }
-_WEEKDAY_OF = {w: d for d, words in _WEEKDAYS.items() for w in words}
+
+
+def _spell(word: str) -> str:
+    """Fold common Roman-Hindi spelling variants (STT and people spell these freely):
+    w→v, doubled vowels → single. 'shukrawaar', 'shukravaar', 'shukravar' all become 'shukravar'."""
+    w = word.lower().replace("w", "v")
+    for a, b in (("aa", "a"), ("ee", "i"), ("oo", "u")):
+        w = w.replace(a, b)
+    return w
+
+
+_WEEKDAY_OF = {_spell(w): d for d, words in _WEEKDAYS.items() for w in words}
 _MONTHS = {
-    "january": 1, "jan": 1, "जनवरी": 1, "february": 2, "feb": 2, "फरवरी": 2, "march": 3, "mar": 3, "मार्च": 3,
+    "january": 1, "jan": 1, "जनवरी": 1, "janvari": 1, "janavri": 1, "janwari": 1,
+    "february": 2, "feb": 2, "फरवरी": 2, "farvari": 2, "faravri": 2, "farwari": 2, "march": 3, "mar": 3, "मार्च": 3,
     "april": 4, "apr": 4, "अप्रैल": 4, "may": 5, "मई": 5, "june": 6, "jun": 6, "जून": 6, "july": 7, "jul": 7, "जुलाई": 7,
     "august": 8, "aug": 8, "अगस्त": 8, "september": 9, "sep": 9, "sept": 9, "सितंबर": 9, "october": 10, "oct": 10,
     "अक्टूबर": 10, "november": 11, "nov": 11, "नवंबर": 11, "december": 12, "dec": 12, "दिसंबर": 12,
@@ -83,6 +95,15 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
                 out.append(d)
             i += 2
             continue
+        # "agle mahine pandrah (tarikh) ko", "next month 15th", "15th of next month" → that day next month
+        nm = (today.month % 12) + 1, today.year + (today.month == 12)
+        if n and 1 <= n <= 31 and re.search(r"(agle|next|अगले)\s+(mahine|month|महीने)", t):
+            try:
+                out.append(dt.date(nm[1], nm[0], n))
+                i += 1
+                continue
+            except ValueError:
+                pass
         # "18 tarikh" → that day this month, or next month if already past
         if n and 1 <= n <= 31 and nxt in ("tarikh", "taarikh", "tareekh", "तारीख", "तारीख़", "th", "st", "nd", "rd"):
             month, year = today.month, today.year
@@ -94,8 +115,8 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
                 pass
             i += 2
             continue
-        if tok in _WEEKDAY_OF:
-            out.append(_next_weekday(today, _WEEKDAY_OF[tok]))
+        if _spell(tok) in _WEEKDAY_OF:
+            out.append(_next_weekday(today, _WEEKDAY_OF[_spell(tok)]))
         elif tok in _RELATIVE:
             out.append(today + dt.timedelta(days=_RELATIVE[tok]))
         i += 1

@@ -30,11 +30,23 @@ def cost_per_call(results: list[dict], pricing: dict) -> dict:
         "llm_usd": llm_per_call,
         "stt_usd": None,
         "tts_usd": None,
+        "stt_basis": "no audio-mode run",
+        "tts_basis": "no audio-mode run",
     }
-    if pricing.get("stt_usd_per_min") is not None:
-        out["stt_usd"] = pricing["stt_usd_per_min"] * minutes
-    if pricing.get("tts_usd_per_1k_chars") is not None:
-        out["tts_usd"] = None  # needs audio-mode character counts
+    audio = [r for r in calls if r.get("mode") == "audio"]
+    if audio:
+        a_secs = sum(r["call_seconds"] for r in audio) or 1
+        scale = minutes * 60 / a_secs          # measured usage per second of call → a call of `minutes`
+        stt_min = sum(r.get("stt_audio_s", 0) for r in audio) / 60 * scale
+        chars = sum(r.get("tts_chars", 0) for r in audio) * scale
+        if pricing.get("stt_usd_per_min") is not None:
+            out["stt_usd"] = pricing["stt_usd_per_min"] * stt_min
+            out["stt_basis"] = f"{stt_min:.2f} min per {minutes}-min call, measured"
+        if pricing.get("tts_usd_per_1k_chars") is not None:
+            out["tts_usd"] = pricing["tts_usd_per_1k_chars"] * chars / 1000
+            out["tts_basis"] = f"{chars:.0f} chars per {minutes}-min call, measured"
+        if not stt_min and not chars:
+            out["stt_basis"] = out["tts_basis"] = "offline providers used: free"
     out["total_usd"] = sum(v for v in (out["llm_usd"], out["stt_usd"], out["tts_usd"]) if v)
     out["total_inr"] = out["total_usd"] * pricing.get("usd_to_inr", 85.0)
     return out

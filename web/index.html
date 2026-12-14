@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EMI reminder agent: live call</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f7f7f5; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
+          --agent: #eef3fb; --you: #f1f8ee; --sys: #fbf6ea; --accent: #2a5bd7; --red: #c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  button { font: inherit; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { color: var(--muted); }
+  #meter { width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  #meter > div { height: 100%; width: 0; background: #3aa76d; transition: width .08s; }
+  .info { font-size: 13px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+  #log { display: flex; flex-direction: column; gap: 6px; }
+  .row { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); }
+  .agent { background: var(--agent); } .you { background: var(--you); } .system { background: var(--sys); font-size: 13px; color: var(--muted); }
+  .meta { font-size: 12px; color: var(--muted); }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EMI reminder agent: live call</h1>
+  <p class="sub">You are Rohit. Speak Hindi, English or Hinglish; interrupt whenever you like. Verify with <b>4821</b> or <b>1991</b>.</p>
+  <div class="bar">
+    <button id="start" class="primary">Start call</button>
+    <button id="hangup" class="danger" disabled>Hang up</button>
+    <div id="meter" title="your microphone level"><div></div></div>
+    <span id="status">idle</span>
+  </div>
+  <div class="info" id="info">Use Chrome. The browser's echo cancellation removes the agent's voice from your microphone, so laptop speakers work and you can still interrupt.</div>
+  <div id="log"></div>
+  <pre id="outcome" hidden></pre>
+</main>
+<script>
+const RATE = 16000, FRAME = 320;
+
+// Capture: mic → 20 ms Int16 frames → main thread. Playback: Int16 frames from the server → speaker.
+const WORKLETS = `
+class Capture extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Int16Array(${FRAME}); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (ch) for (let i = 0; i < ch.length; i++) {
+      const s = Math.max(-1, Math.min(1, ch[i]));
+      this.buf[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      if (this.n === ${FRAME}) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
+    }
+    return true;
+  }
+}
+class Playback extends AudioWorkletProcessor {
+  constructor() { super(); this.q = []; this.cur = null; this.pos = 0; this.playing = false;
+    this.port.onmessage = e => this.q.push(e.data); }
+  process(_, outputs) {
+    const out = outputs[0][0];
+    // small jitter buffer: after running dry, wait for 3 frames (60 ms) before playing again
+    if (!this.playing && this.q.length >= 3) this.playing = true;
+    for (let i = 0; i < out.length; i++) {
+      if (!this.cur || this.pos >= this.cur.length) {
+        this.cur = this.playing ? (this.q.shift() || null) : null; this.pos = 0;
+        if (!this.cur) this.playing = false;
+      }
+      out[i] = this.cur ? this.cur[this.pos++] / 32768 : 0;
+    }
+    // keep latency bounded: if the queue grows past ~300 ms, drop the oldest audio
+    while (this.q.length > 15) this.q.shift();
+    return true;
+  }
+}
+registerProcessor('capture', Capture);
+registerProcessor('playback', Playback);`;
+
+const $ = id => document.getElementById(id);
+let ws, ctx, stream, capture, playback;
+
+function line(who, text, note, timing, t) {
+  const d = document.createElement('div');
+  d.className = 'row ' + who;
+  const label = {agent: 'Agent', you: 'You', system: ''}[who];
+  d.innerHTML = (label ? `<b>${label}:</b> ` : '') + escapeHtml(text) +
+    ((note || timing || t !== undefined) ? `<div class="meta">${[t !== undefined ? t.toFixed(1) + ' s' : '', note, timing].filter(Boolean).join(' · ')}</div>` : '');
+  $('log').appendChild(d);
+  d.scrollIntoView({block: 'end'});
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+
+async function start() {
+  $('start').disabled = true; $('log').innerHTML = ''; $('outcome').hidden = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {
+      echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+  } catch (e) { $('status').textContent = 'microphone blocked: ' + e.message; $('start').disabled = false; return; }
+  const s = stream.getAudioTracks()[0].getSettings();
+  $('info').textContent = `Microphone: echo cancellation ${s.echoCancellation ? 'ON' : 'OFF (use headphones)'}, noise suppression ${s.noiseSuppression ? 'on' : 'off'}.`;
+
+  ctx = new AudioContext({sampleRate: RATE});
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLETS], {type: 'application/javascript'})));
+  capture = new AudioWorkletNode(ctx, 'capture');
+  playback = new AudioWorkletNode(ctx, 'playback');
+  ctx.createMediaStreamSource(stream).connect(capture);
+  playback.connect(ctx.destination);
+
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+  capture.port.onmessage = e => {
+    const f = e.data;
+    let peak = 0; for (let i = 0; i < f.length; i += 8) peak = Math.max(peak, Math.abs(f[i]));
+    $('meter').firstChild.style.width = Math.min(100, peak / 120) + '%';
+    if (ws.readyState === 1 && ws.ready) ws.send(f.buffer);
+  };
+  ws.onmessage = e => {
+    if (e.data instanceof ArrayBuffer) { playback.port.postMessage(new Int16Array(e.data)); return; }
+    const m = JSON.parse(e.data);
+    if (m.type === 'status') {
+      $('status').textContent = m.text;
+      if (m.text === 'on the call') { ws.ready = true; $('hangup').disabled = false;
+        $('info').textContent += ` STT: ${m.stt}. LLM: ${m.nlu}. TTS: ${m.tts}.`; }
+    } else if (m.type === 'line') line(m.who, m.text, m.note, m.timing, m.t);
+    else if (m.type === 'outcome') {
+      $('outcome').textContent = 'Outcome JSON (saved to ' + m.saved + ')\n\n' + JSON.stringify(m.outcome, null, 2);
+      $('outcome').hidden = false;
+    }
+  };
+  ws.onclose = () => stop('call ended');
+}
+
+function stop(msg) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: 'hangup'}));
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  setTimeout(() => ctx && ctx.close(), 800);
+  $('status').textContent = msg; $('hangup').disabled = true; $('start').disabled = false;
+}
+
+$('start').onclick = start;
+$('hangup').onclick = () => stop('hung up');
+</script>
+</body>
+</html>

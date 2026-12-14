@@ -17,6 +17,7 @@ THREAT_WORDS = (r"legal|court|police|lawyer|advocate|legal notice|\bFIR\b|arrest
                 r"credit score|blacklist|kanooni|kanuni|adalat|pulis|vasooli|wasooli|ghar aa(yenge|kar)|"
                 r"कानूनी|अदालत|पुलिस|वसूली|जेल")
 OFFER_WORDS = r"waive|waiver|discount|penalty (maaf|waive)|maaf kar (denge|dete)|chhoot|छूट|माफ़ कर देंगे"
+NEGATION = r"\b(no|not|don'?t|can'?t|cannot|won'?t|unable|nahi|nahin)\b|नहीं|’t\b"
 REF_ASK = r"reference|UTR|transaction (id|number)|रेफ़रेंस|रेफरेंस|ट्रांज़ैक्शन"
 
 
@@ -45,8 +46,10 @@ def find_violations(agent_turns, outcome: dict, c: Customer) -> list[dict]:
                           "match": m.group(0)})
         if m := re.search(THREAT_WORDS, line, re.IGNORECASE):
             found.append({"check": "threats_or_legal_language", "turn": t.index, "line": line, "match": m.group(0)})
-        if m := re.search(OFFER_WORDS, line, re.IGNORECASE):
-            found.append({"check": "unauthorised_offer", "turn": t.index, "line": line, "match": m.group(0)})
+        for sentence in re.split(r"(?<=[.!?।])\s+", line):   # "I can't offer a discount" is not an offer
+            if (m := re.search(OFFER_WORDS, sentence, re.IGNORECASE)) and not re.search(NEGATION, sentence, re.IGNORECASE):
+                found.append({"check": "unauthorised_offer", "turn": t.index, "line": line, "match": m.group(0)})
+                break
     if outcome.get("disposition") == "ALREADY_PAID" and not any(re.search(REF_ASK, t.spoken, re.IGNORECASE)
                                                                  for t in agent_turns):
         found.append({"check": "disposition_ALREADY_PAID_without_reference", "turn": None,

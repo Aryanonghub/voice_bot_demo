@@ -20,7 +20,7 @@ from agent.pipeline import make_nlu, new_call
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--nlu", choices=["anthropic", "rules"])
+    ap.add_argument("--nlu", choices=["chain", "groq", "gemini", "anthropic", "rules"])
     args = ap.parse_args()
     load_dotenv()
     cfg = load_config()

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 from pathlib import Path
 
 from agent.config import Config
@@ -11,6 +12,22 @@ from agent.pipeline import new_call
 from .checks import check_expected
 from .scenario import Scenario
 from .violations import find_violations
+
+
+_last_call = [0.0]
+
+
+def _pace(cfg: Config, nlu) -> None:
+    """Free-tier LLMs cap requests per minute (Gemini: 15). Text mode would burst far past that, so
+    wait between caller turns. Real time only: the call's virtual clock and the NLU deadline are
+    unaffected."""
+    rpm = cfg.settings["nlu"].get("max_requests_per_min")
+    if nlu is None or not rpm:
+        return
+    wait = _last_call[0] + 60 / rpm - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _last_call[0] = time.monotonic()
 
 
 def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
@@ -25,6 +42,7 @@ def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
         if turn.timing == "silence":
             agent.on_silence(turn.silence_s)
         else:
+            _pace(cfg, nlu)
             agent.on_caller(turn.say, timing=turn.timing)
     outcome = agent.end_call()
     log = agent.log

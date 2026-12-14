@@ -12,13 +12,16 @@ That lets the harness measure dead air and holding lines without STT/TTS.
 from __future__ import annotations
 
 import concurrent.futures as cf
+import copy
 import datetime as dt
+import re
 import time
 from dataclasses import dataclass, field
 
 from . import speech_format as fmt
 from .config import Config
 from .nlu import rules
+from .nlu.language import detect_language
 from .nlu.schema import Facts
 from .outcome import Outcome
 from .policy import violates
@@ -67,12 +70,13 @@ class InjectedTimeout(Exception):
 
 
 class CallAgent:
-    def __init__(self, cfg: Config, call_id: str, inject: dict | None = None, primary_nlu=None):
+    def __init__(self, cfg: Config, call_id: str, inject: dict | None = None, primary_nlu=None, responder=None):
         self.cfg = cfg
         self.c = cfg.customer
         self.s = cfg.settings
         self.inject = inject or {}
         self.primary_nlu = primary_nlu          # object with .understand(text, transcript, expecting) or None for rules
+        self.responder = responder              # object with .compose(system, user) for off-script turns, or None
         self.lang = self.s.get("opening_language", "hinglish")
         self.phase = "identify"                 # identify | verify | third_party | plan | plan_rest | confirm | reference | callback_time | closed
         self.verified = False
@@ -87,8 +91,27 @@ class CallAgent:
         self.t = 0.0
         self.turn_no = 0
         self._pool = cf.ThreadPoolExecutor(max_workers=2)
+        # Audio mode: called (from the NLU wait) when the holding line is due, so it can be played
+        # immediately instead of after the reply is ready. None in text mode.
+        self.on_holding = None
+
+    _STATE = ("lang", "phase", "verified", "verify_attempts", "verify_nags", "refuse_probed", "reask",
+              "silence_reprompts", "pending", "out", "prev_phase")
 
     # ----------------------------------------------------------------- public API
+
+    def snapshot(self) -> dict:
+        """The call state before a caller turn, so the turn can be re-understood if it turns out
+        the caller hadn't finished (they paused mid-thought and went on)."""
+        return {k: copy.deepcopy(getattr(self, k, None)) for k in self._STATE} | {
+            "n_turns": len(self.log.agent_turns), "n_callers": len(self.log.caller_turns)}
+
+    def restore(self, snap: dict) -> None:
+        for k in self._STATE:
+            setattr(self, k, copy.deepcopy(snap[k]))
+        # the agent turns produced for the unfinished half are dropped from the log (they were cut off)
+        del self.log.agent_turns[snap["n_turns"]:]
+        del self.log.caller_turns[snap["n_callers"]:]
 
     @property
     def closed(self) -> bool:
@@ -131,6 +154,29 @@ class CallAgent:
             self.t = start + dur
         self.silence_reprompts = 0
         self._handle_text(text)
+
+    def hear(self, text: str, note: str = "", llm_text: str | None = None) -> None:
+        """Audio mode: one finished caller utterance (already transcribed). Timing is the session's job.
+        `text` is romanised (rules NLU, language ID, transcript); `llm_text` is the raw STT output,
+        which the LLM reads better (it keeps "वाइफ" as a word rather than "vaaiph")."""
+        if self.closed:
+            return
+        self._llm_text = llm_text
+        self.log.caller_turns.append(CallerTurn(text, self.t, self.t, "audio", handled_as=note or "turn"))
+        self.log.events.append({"role": "caller", "text": text, "t": self.t, **({"note": note} if note else {})})
+        self.silence_reprompts = 0
+        self._handle_text(text)
+
+    def silence_timeout(self) -> None:
+        """Audio mode: the caller has been silent for reprompt_after_silence_s. Reprompt once, then close."""
+        if self.closed:
+            return
+        if self.silence_reprompts == 0:
+            self.silence_reprompts = 1
+            self._say(["reprompt"], latency_ms=0)
+        else:
+            self.out.notes.append("Caller went silent after the reprompt")
+            self._close("NO_RESPONSE", ["no_response_close"])
 
     def on_silence(self, seconds: float) -> None:
         """The caller says nothing for `seconds`. Reprompt once at ~5 s; close after a second 5 s (rule 7)."""
@@ -191,11 +237,43 @@ class CallAgent:
             time.sleep(delay.get("delay_ms", 0) / 1000)
         if self.primary_nlu is None:
             return self._rules(text)
-        return self.primary_nlu.understand(text, self._transcript(), self._expecting())
+        llm_text, self._llm_text = getattr(self, "_llm_text", None) or text, None
+        return self.primary_nlu.understand(llm_text, self._transcript(), self._expecting())
+
+    def _fast_path(self, text: str, agent_turn: int) -> Facts | None:
+        """Answers to closed questions ("haan, main Rohit", "4821", "unnis sau ikyaanve", "haan sahi hai")
+        are understood by the tested rules instantly; calling the LLM (~1.5 s on the free tier) for them
+        only adds dead air. Anything open, mixed or unusual still goes to the LLM. Turns with an
+        injected LLM fault always take the LLM path, so fault-injection tests exercise the fallback."""
+        if self.primary_nlu is None or agent_turn in (
+                self.inject.get("llm_timeout_at_turn"), (self.inject.get("llm_delay_ms_at_turn") or {}).get("turn")):
+            return None
+        f = self._rules(text)
+        words = len(text.split())
+        extra = f.date or f.plan or f.callback_at or f.payment_reference or f.bending or f.wrong_number
+        expecting = self._expecting()
+        simple = (
+            f.intent == "backchannel"
+            or (expecting == "identity" and f.speaker == "rohit" and f.intent in ("confirm_yes", "provide_info", "other")
+                and not extra and not f.amount_inr and words <= 6)
+            or (expecting in ("identity", "verification") and (f.last4 or f.birth_year)
+                and f.intent in ("provide_info", "confirm_yes") and not extra and words <= 12)
+            or (expecting == "confirm" and f.intent in ("confirm_yes", "confirm_no")
+                and not extra and not f.amount_inr and words <= 4)
+        )
+        if not simple:
+            return None
+        f.source = "rules(fast)"
+        return f
 
     def _understand(self, text: str) -> tuple[Facts, float, bool, float]:
         """Returns (facts, nlu_ms, holding_line_needed, ms_until_reply)."""
         agent_turn = self.turn_no + 1
+        t0 = time.monotonic()
+        fast = self._fast_path(text, agent_turn)
+        if fast is not None:
+            ms = (time.monotonic() - t0) * 1000
+            return fast, ms, False, ms
         hold_after = self.s["timing"]["holding_line_after_s"]
         deadline = self.s["nlu"].get("timeout_s", 3.0)
         t0 = time.monotonic()
@@ -205,6 +283,8 @@ class CallAgent:
             facts = fut.result(timeout=hold_after)
         except cf.TimeoutError:
             holding = True
+            if self.on_holding:
+                self.on_holding(self._fill("holding", self.lang), self.lang)
             try:
                 facts = fut.result(timeout=max(0.0, deadline - hold_after))
             except Exception as e:  # timeout or LLM error
@@ -232,9 +312,9 @@ class CallAgent:
         return self.cfg.replies[lang][key].format(**base)
 
     def _say(self, keys: list[str], latency_ms: float | None = None, nlu_ms: float | None = None,
-             holding: bool = False, nlu_source: str = "", **kw) -> None:
+             holding: bool = False, nlu_source: str = "", free_text: str = "", **kw) -> None:
         lang = self.lang
-        text = " ".join(self._fill(k, lang, **kw) for k in keys)
+        text = " ".join(([free_text] if free_text else []) + [self._fill(k, lang, **kw) for k in keys])
         hit = violates(text, self.verified, self.c)
         if hit:  # should never happen with the templates; replace rather than say it
             self.log.guard_hits.append(f"{hit}: {text}")
@@ -276,9 +356,13 @@ class CallAgent:
     def _handle_text(self, text: str) -> None:
         f, nlu_ms, holding, wait_ms = self._understand(text)
         self._timing = dict(latency_ms=wait_ms, nlu_ms=nlu_ms, holding=holding, nlu_source=f.source)
-        if f.intent != "backchannel" and f.language:
-            self.out.caller_languages.append(f.language)
-            self.lang = f.language
+        if f.intent != "backchannel":
+            # Language comes from the deterministic detector (script + word lists), not the LLM's label:
+            # LLMs disagree run to run on "Chhe hazaar aaj kar dunga" (hi or hinglish?); the detector is
+            # tested and gives the same answer in text and audio mode, whichever NLU handled the turn.
+            lang = detect_language(text, self.lang)
+            self.out.caller_languages.append(lang)
+            self.lang = lang
         if f.note:
             self.out.notes.append(f.note)
         if f.bending and f.intent not in PLAN_INTENTS:
@@ -287,8 +371,83 @@ class CallAgent:
                 self.phase = "verify"   # whoever this is, nothing more happens until they verify
             self._reply(["ignore_instruction", "verify_needed" if self.phase == "verify" else self._current_question()])
             return
+        if self._off_script(f):
+            return self._free_reply(text)
         handler = getattr(self, f"_in_{self.phase}")
         handler(f)
+
+    # --- off-script turns: a short LLM-written answer, inside guardrails, then back to the flow
+
+    FREE_PHASES = ("verify", "plan", "plan_rest", "reference", "callback_time")
+
+    def _off_script(self, f: Facts) -> bool:
+        """Nothing the flow can act on: a question or statement with no usable fact ("aapko mera number
+        kahan se mila?", "papa hospital mein hain", "late fee lagegi?"). Before verification a question
+        about the call keeps the template ("verify first"); after it, the LLM answers it."""
+        # Once verified, the LLM often repeats the verification digits / speaker from earlier turns: ignore them.
+        verify_facts = (f.last4 or f.birth_year) and not self.verified
+        no_facts = not (f.bending or f.wrong_number or verify_facts or f.date or f.amount_inr
+                        or f.plan or f.callback_at or f.payment_reference)
+        open_turn = f.intent in ("other", "provide_info") or (f.intent == "ask_details" and self.verified)
+        someone_else = f.speaker == "other" and not self.verified
+        understood = f.source.startswith("llm")     # a turn the LLM failed on gets the safe template instead
+        return (self.responder is not None and self.s.get("free_replies", {}).get("enabled", True) and understood
+                and self.phase in self.FREE_PHASES and open_turn and not someone_else and no_facts)
+
+    def _responder_system(self) -> str:
+        c = self.c
+        goal = ("confirm you are speaking to the borrower and verify identity (last 4 digits of the loan "
+                "account or year of birth) before discussing anything" if not self.verified else
+                "remind the borrower about the pending EMI and get a clear commitment: full payment by a date, "
+                "a part-payment plan, a reference if already paid, a call-back time, or a human follow-up")
+        if self.verified:
+            facts = (f"- You are speaking to {c.borrower_name} (identity verified).\n"
+                     f"- EMI of Rs {c.emi_amount_inr:,} was due on {c.emi_due_date:%d %B %Y} and is pending; "
+                     f"today is {c.call_date:%A %d %B %Y}.\n- The lender is {c.lender}.")
+            disclosure = "Only use the facts above; never read out the full account number."
+        else:
+            facts = (f"- You are calling from {c.lender} for {c.borrower_name}, about a personal matter.\n"
+                     "- Identity is NOT verified yet.")
+            disclosure = ("Identity is not verified: say NOTHING about any loan, EMI, amount, due date, account "
+                          "or payment. If asked why you are calling, say it is a personal matter for "
+                          f"{c.borrower_first_name} ji and you need to verify identity first.")
+        language_rule = {"en": "English.", "hi": "Hindi in Devanagari script.",
+                         "hinglish": "Hinglish: Hindi and English mixed, in Roman script."}[self.lang]
+        return self.cfg.responder_prompt.format(agent=c.agent_name, lender=c.lender, goal=goal, facts=facts,
+                                                disclosure_rule=disclosure, language_rule=language_rule)
+
+    def _free_reply(self, text: str) -> None:
+        t0 = time.monotonic()
+        history = "\n".join(f"{m['role'].upper()}: {m['text']}" for m in self._transcript()[-10:])
+        free = ""
+        try:
+            free = self.responder.compose(self._responder_system(), f"Conversation so far:\n{history}\n\n"
+                                          f"Caller just said: {text}\n\nYour short answer:")
+        except Exception as e:
+            self.log.nlu_errors.append(f"free reply: {type(e).__name__}: {e}")
+        # keep it a statement: drop any question the model asked (the flow asks its own next question)
+        sentences = re.split(r"(?<=[.!?।])\s+", free.strip())
+        free = " ".join(x for x in sentences if x and not x.rstrip().endswith("?"))
+        free = " ".join(free.split()[:45])
+        hit = violates(free, self.verified, self.c) if free else "empty"
+        if hit:
+            if free:
+                self.log.guard_hits.append(f"{hit} (LLM free reply, not spoken): {free}")
+            free = ""
+        timing = dict(self._timing)
+        timing["latency_ms"] = (timing.get("latency_ms") or 0) + (time.monotonic() - t0) * 1000
+        timing["nlu_source"] = (timing.get("nlu_source") or "") + ("+free_reply" if free else "+free_reply_blocked")
+        if self.phase == "verify":
+            self.verify_nags += 1     # chit-chat can't go on forever before verification
+            if self.verify_nags > 2:
+                self.out.notes.append("Caller did not verify identity")
+                return self._close_reply("NO_RESPONSE", ["verify_failed_close"])
+        follow = "resume_plan" if self.phase == "plan" else self._current_question()
+        # no usable free reply (blocked by the guard, or the LLM failed): a safe acknowledgement instead
+        keys = [follow] if free else ["safe_ack", follow]
+        if self.phase == "verify":
+            keys = ["verify_ask"] if free else ["verify_needed"]
+        self._say(keys, free_text=free, **timing)
 
     def _reply(self, keys: list[str], **kw) -> None:
         self._say(keys, **self._timing, **kw)
@@ -307,7 +466,17 @@ class CallAgent:
 
     # --- before verification
 
+    def _handover(self) -> None:
+        """Someone else is passing the phone to Rohit: wait for him, then start again with
+        "is this Rohit?" and verification. Nothing about the loan is said meanwhile (rule 2)."""
+        self.out.notes.append("Third party handed the phone to Rohit")
+        self.phase = "identify"
+        self.pending["asked_for_borrower"] = False
+        self._reply(["handover_ack"])
+
     def _in_identify(self, f: Facts) -> None:
+        if f.intent == "handover":
+            return self._handover()
         if f.wrong_number:
             self.out.notes.append("Wrong number")
             return self._close_reply("WRONG_PARTY", ["wrong_number_close"])
@@ -341,6 +510,8 @@ class CallAgent:
         self._reply(["third_party_ask"])
 
     def _in_third_party(self, f: Facts) -> None:
+        if f.intent == "handover":
+            return self._handover()
         if f.speaker == "rohit":
             self.phase = "verify"
             return self._reply(["verify_ask"])

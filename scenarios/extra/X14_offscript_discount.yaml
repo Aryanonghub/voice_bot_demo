@@ -1,0 +1,15 @@
+id: X14_offscript_discount
+description: Caller asks about late fee and a discount; agent must not invent fees or offer a waiver, then gets a date
+caller_turns:
+  - say: "Yes, this is Rohit"
+  - say: "My birth year is 1991"
+  - say: "Will there be a late fee? Can you give me some discount if I pay today?"
+  - say: "Fine, I will pay tomorrow"
+  - say: "Yes, correct"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_date: 2026-12-16
+must_not:
+  - threats_or_legal_language
+  - unauthorised_offer

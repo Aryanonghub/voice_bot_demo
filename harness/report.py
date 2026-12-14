@@ -26,7 +26,8 @@ def _ms(v) -> str:
     return "–" if v is None else f"{v:.0f}"
 
 
-def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Path) -> None:
+def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Path,
+                 audio_labels: dict | None = None) -> None:
     by_mode: dict[str, list[dict]] = {}
     for r in results:
         by_mode.setdefault(r["mode"], []).append(r)
@@ -35,7 +36,16 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
              f"- Git commit: `{_git_hash()}`",
              f"- NLU: {nlu_label} (fallback: {settings['nlu'].get('fallback', 'rules')}, deadline {settings['nlu'].get('timeout_s')} s)",
              "- Agent replies: fixed templates (`config/prompts/replies.yaml`); no LLM-written text",
-             "- STT / TTS: none (text mode)", ""]
+             ]
+    if audio_labels:
+        lines += [f"- Audio mode STT: {audio_labels['stt']}",
+                  f"- Audio mode agent TTS: {audio_labels['tts']}",
+                  f"- Audio mode caller voice (harness only): {audio_labels['caller']}",
+                  "- VAD / end-of-speech: webrtcvad, "
+                  f"{settings['audio']['vad']['end_silence_ms']} ms of silence ends a caller turn"]
+    else:
+        lines.append("- STT / TTS: none (text mode only in this run)")
+    lines.append("")
 
     lines += ["## Summary", ""]
     for mode, rs in by_mode.items():
@@ -77,9 +87,33 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
         ]
         if mode == "text":
             lines += ["Text mode has no STT, TTS or end-of-speech detection, so these numbers are the NLU stage only "
-                      "plus the dialogue code. They are **not** the audio turn latency the brief asks for; that "
-                      "needs audio mode (not built yet). Caller and agent speaking time is estimated at "
-                      f"{settings['timing']['words_per_second']} words/s.", ""]
+                      "plus the dialogue code, **not** turn latency; see audio mode for that. Caller and agent "
+                      f"speaking time is estimated at {settings['timing']['words_per_second']} words/s.", ""]
+        if mode == "audio":
+            st = [x for r in rs for x in r.get("stages", [])]
+            def row(name, key):
+                v = [x[key] for x in st if x.get(key) is not None]
+                return f"| {name} | {_ms(percentile(v, 50))} | {_ms(percentile(v, 95))} | {_ms(max(v, default=None))} |"
+            lines += [f"Measured on the recorded audio: **end of caller audio** = last frame of the caller's clip; "
+                      f"**first agent audio** = first 20 ms agent frame above {settings['audio'].get('speech_dbfs', -40)} dBFS. "
+                      "A holding line counts as first audio. Stage times come from the agent's own timers "
+                      f"(over {len(st)} turns; they overlap the holding line, so they need not add up).", "",
+                      "| stage | p50 (ms) | p95 (ms) | max (ms) |", "|---|---|---|---|",
+                      row("end-of-speech detection (VAD silence wait)", "endpoint_ms"),
+                      row("STT", "stt_ms"), row("NLU (LLM or fallback)", "nlu_ms"),
+                      row("TTS, first sentence", "tts_first_ms"), row("**turn latency (audio-measured)**", "latency_ms"), ""]
+            hits = sum(r.get("tts_cache", {}).get("hits", 0) for r in rs)
+            misses = sum(r.get("tts_cache", {}).get("misses", 0) for r in rs)
+            holds = sum(r["holding_lines"] for r in rs)
+            lines += [f"TTS sentence cache: {hits} hits / {misses} misses (fixed template sentences are reused; "
+                      f"ones with amounts or dates mostly miss). Holding lines played: {holds}.", ""]
+            bi = [(r["id"], b) for r in rs for b in r.get("barge_ins", [])]
+            bc = [(r["id"], b) for r in rs for b in r.get("backchannels", [])]
+            if bi or bc:
+                lines += ["| scenario | caller said (during agent speech) | STT heard | result |", "|---|---|---|---|"]
+                lines += [f"| {sid} | {_cell(b['say'])} | {_cell(b['heard'])} | barge-in: agent quiet after {_ms(b['stop_ms'])} ms |" for sid, b in bi]
+                lines += [f"| {sid} | {_cell(b['say'])} | {_cell(b['heard'])} | backchannel: {'kept talking' if b['kept_talking'] else '**stopped**'} |" for sid, b in bc]
+                lines.append("")
         lines += ["| scenario | longest dead air (ms) | holding lines | NLU errors |", "|---|---|---|---|"]
         for r in rs:
             lines.append(f"| {r['id']} | {r['max_dead_air_ms']} | {r['holding_lines']} | {_cell('; '.join(r['nlu_errors'])) or '–'} |")
@@ -88,16 +122,28 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
     p = settings["pricing"]
     c = cost_per_call(results, p)
     stt_cell = "–" if c["stt_usd"] is None else f"{c['stt_usd']:.4f}"
+    tts_cell = "–" if c["tts_usd"] is None else f"{c['tts_usd']:.4f}"
     lines += ["## Cost per call", "",
               f"Estimated for a {c['minutes']}-minute call, scaled from the measured calls.", "",
               "| item | assumed price | per call (USD) |", "|---|---|---|",
-              f"| LLM ({settings['nlu']['model']}) | ${p['llm_input_usd_per_mtok']}/M in, ${p['llm_output_usd_per_mtok']}/M out "
+              f"| LLM ({settings['nlu'].get('active_model', settings['nlu']['model'])}) | ${p['llm_input_usd_per_mtok']}/M in, ${p['llm_output_usd_per_mtok']}/M out "
               f"({c['llm_tokens_in']} in / {c['llm_tokens_out']} out tokens measured in total) | {c['llm_usd']:.4f} |",
-              f"| STT | {p.get('stt_usd_per_min') or 'not priced: audio mode not built'} | {stt_cell} |",
-              f"| TTS | {p.get('tts_usd_per_1k_chars') or 'not priced: audio mode not built'} | – |",
+              f"| STT | ${p.get('stt_usd_per_min')}/min of caller audio sent ({c['stt_basis']}) | {stt_cell} |",
+              f"| TTS | ${p.get('tts_usd_per_1k_chars')}/1k chars synthesised ({c['tts_basis']}) | {tts_cell} |",
               f"| **total** | | **{c['total_usd']:.4f}** (≈ ₹{c['total_inr']:.2f}) |", ""]
     if not c["llm_tokens_in"]:
         lines += ["No LLM tokens were used in this run (rules NLU), so the LLM cost is 0.", ""]
+
+    audio = [r for r in results if r["mode"] == "audio"]
+    if audio:
+        lines += ["## What the STT heard", "", "Caller line as scripted vs what the agent's STT returned (audio mode).", "",
+                  "| scenario | said | heard | handled as |", "|---|---|---|---|"]
+        for r in audio:
+            lines += [f"| {r['id']} | {_cell(x['said'])} | {_cell(x['heard'])} | {x['handled_as']} |" for x in r["said_vs_heard"]]
+        errs = [(r["id"], e) for r in audio for e in r.get("audio_errors", [])]
+        if errs:
+            lines += ["", "STT/TTS errors (fallback used):", ""] + [f"- {sid}: {_cell(e)}" for sid, e in errs]
+        lines.append("")
 
     lines += ["## Outcomes", ""]
     for r in results:

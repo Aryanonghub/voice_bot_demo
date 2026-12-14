@@ -28,6 +28,11 @@ P_OTHER = (r"\b(wife|biwi|patni|husband|pati|bhai|brother|sister|behen|mother|ma
            r"vo (ghar|office|bahar|kaam)|he'?s not (here|home|available)|he is (at work|not)|not (here|home|available) right now|"
            r"वो (घर|ऑफिस|बाहर)|पत्नी|बेटा|बेटी")
 P_ROHIT = r"\b(haan|han|ha|ji|yes|yeah)\W+(ji\W+)?(main\W+)?rohit\b|rohit (hoon|hu|hun)\b|rohit (bol|speaking|here)|this is rohit|i am rohit|i'?m rohit|main rohit|main hi rohit|haan.{0,15}bol raha|speaking|रोहित बोल|मैं रोहित|bol raha hoon"
+# A third party passing the phone to Rohit ("woh aa gaye", "de rahi hoon", "here he is").
+P_HANDOVER = (r"\b(aa ?gaye|aa ?gae|aa ?gaya|aa ?gya|aa rahe hain|aa gaye hain|(phone|baat) (de|kara|karwa)\w*|"
+              r"de (rahi|raha) (hoon|hun|hu)|deti (hoon|hun)|deta (hoon|hun)|bula(ti|ta) (hoon|hun)|bula (rahi|raha)|"
+              r"baat kar(na|ni)? (hai|ho) to|here he is|he'?s (here|back)|he is (here|back)|"
+              r"(pass|give|hand)(ing)? (him )?the phone|let me (get|call) him)\b")
 P_HUMAN = (r"human|real person|kisi (insaan|aadmi|person)|insaan se|manager|supervisor|senior|asli (aadmi|insaan|person)|"
            r"person se baat|kisi se baat karao|customer care|dispute|complaint|shikayat|इंसान|मैनेजर|robot")
 P_CALLBACK = (r"call ?back|baad (mein|me) (call|baat|phone)|later|driving|gaadi chala|drive kar|busy|meeting|"
@@ -88,7 +93,10 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
     digits = re.findall(r"\b\d{4}\b", rest)
     spoken = digits_in(rest)
     if expecting in ("identity", "verification") or _has(r"last (4|four|char|chaar)|digits|birth|janm|saal|year|account", low):
-        for d4 in digits or ([spoken] if len(spoken) == 4 else []):
+        # digits, then digit words ("chaar aath do ek"), then number words ("chaar hazaar aath sau ikkis"):
+        # STT returns spoken numbers as words, and callers say a year as "unnis sau ikyaanve".
+        worded = [str(a) for a in parse_amounts(rest) if 1000 <= a <= 9999]
+        for d4 in digits or ([spoken] if len(spoken) == 4 else []) or worded:
             if 1900 <= int(d4) <= 2015:
                 f.birth_year = int(d4)
             else:
@@ -112,6 +120,8 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
 
     if f.wrong_number:
         f.intent = "other"
+    elif _has(P_HANDOVER, low) and (f.speaker == "other" or expecting in ("identity", "third_party")):
+        f.intent = "handover"
     elif _has(P_HUMAN, low):
         f.intent = "human"
     elif _has(P_PAID, low) and not _has(r"kar (dunga|dungi|denge)|will pay", low):

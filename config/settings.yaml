@@ -1,8 +1,17 @@
 # Vendor, model and timing settings. Change here, not in code.
 nlu:
-  provider: anthropic          # anthropic | rules   (rules = offline keyword NLU, no key needed)
+  provider: chain              # chain | groq | gemini | anthropic | rules  (rules = offline keyword NLU)
+  chain: [groq, gemini]        # tried in order; a rate-limited provider is skipped until its reset
+  groq_model: openai/gpt-oss-20b   # open-weight; ~0.6-0.9 s end to end; free tier 100 req/day, 8k tok/min
+  groq_reasoning_effort: low
   fallback: rules              # used when the primary NLU fails, times out or refuses
-  model: claude-opus-5-5
+  gemini_model: gemini-3.5-flash-lite   # free tier; measured ~1.5-2.8 s, accurate on our probes
+  gemini_fallback_models:      # same key, separate per-model free quota; tried on 429 / 503
+    - gemini-flash-lite-latest   # ~1.2-2 s in our probes
+    - gemini-3.1-flash-lite      # ~3-5 s: usually past the 3 s deadline, last resort before rules
+  gemini_thinking: {}          # model default
+  max_requests_per_min: 14     # free tier allows 15/min per model; text mode paces itself to this
+  model: claude-opus-5-5       # used when provider is anthropic
   effort: low                  # one short extraction per turn; low keeps latency down
   max_tokens: 2048
   timeout_s: 3.0               # give up on the LLM after this and use the fallback
@@ -13,6 +22,57 @@ timing:
   words_per_second: 2.5        # estimate of how long the agent takes to speak a reply (text mode)
   barge_in_heard_s: 1.0        # in text mode, how much of the agent's line was spoken before a barge-in
 
+# Audio mode (agent/audio/*). 16 kHz mono 16-bit PCM everywhere, 20 ms frames.
+audio:
+  stt:
+    provider: deepgram           # deepgram (streaming) | groq | mlx | whisper | sarvam  (agent/audio/stt.py)
+    fallback: [groq, mlx]        # first that initialises; used if the primary errors or has no key
+    deepgram_model: nova-3
+    deepgram_language: hi        # Hindi + English words; Devanagari parts are romanised afterwards
+    groq_model: whisper-large-v3-turbo
+    mlx_model: mlx-community/whisper-small-mlx
+    whisper_model: small         # faster-whisper (CPU), for machines without Apple Silicon
+    whisper_language: en         # with the prompt below: Roman-script Hinglish (see agent/audio/stt.py)
+    whisper_prompt: "Haan ji, theek hai."   # sets script/style only; no numbers or plan words (they bias)
+    sarvam_model: "saaras:v3"
+    sarvam_mode: translit
+    sarvam_language: hi-IN
+    timeout_s: 4.0
+  tts:
+    provider: edge               # edge | say | sarvam
+    fallback: say
+    edge_voice: {hinglish: hi-IN-SwaraNeural, hi: hi-IN-SwaraNeural, en: en-IN-NeerjaNeural}
+    say_voice: {hinglish: Lekha, hi: Lekha, en: Tara}
+    sarvam_model: "bulbul:v3"
+    sarvam_speaker: priya
+    sarvam_language: {hinglish: hi-IN, hi: hi-IN, en: en-IN}
+    timeout_s: 4.0
+    cache_dir: runs/tts_cache    # sentences are cached by (provider, voice, text): fixed template lines
+                                 # are synthesised once; ones with amounts/dates mostly miss
+  vad:
+    aggressiveness: 2            # webrtcvad 0-3
+    min_dbfs: -50                # and louder than this (live mic: echo residue ~-65, speech ~-30 dBFS)
+    min_speech_ms: 120           # speech this long starts an utterance
+    end_silence_ms: 700          # silence this long ends it (end-of-speech detection). 500 cut callers off
+                                 # mid-thought ("main yah… chaubis tak") in live tests
+    preroll_ms: 200
+  holding_after_s: 1.3          # rule 6 watchdog: holding line if no reply audio by then (from end of caller speech)
+  barge_in_after_ms: 300         # continuous caller speech this long while the agent talks → pause and
+  barge_in_check_timeout_s: 0.6  #   transcribe it: backchannel words only = resume, else stop.
+                                 #   No STT answer within the timeout → stop.
+  echo_max_dbfs: -40            # echo guard: louder than this (90th pct frame) is a person, not leaked audio
+  unfinished_hold_s: 0.8
+  continuation_s: 1.5            # caller speaks again this soon after finishing, and has heard less than
+  continuation_heard_s: 1.5      #   this much of the reply → they weren't done: merge both halves        # transcript trails off ("main yah…"): wait this much more for the rest
+  max_barge_in_stop_ms: 700      # harness check: agent must go quiet within this after caller starts
+  speech_dbfs: -40               # harness: an agent frame louder than this counts as audio
+  caller_voice: hi-IN-MadhurNeural   # harness caller ("Rohit"), edge-tts; falls back to macOS say Rishi
+
+# Off-script turns (no known intent, no usable fact): the LLM writes a short answer inside guardrails
+# (config/prompts/responder_system.md + agent/policy.py), then the agent asks the current flow question.
+free_replies:
+  enabled: true
+
 opening_language: hinglish     # language of the first line, before we hear the caller
 
 verification:
@@ -21,8 +81,12 @@ verification:
 # Unit prices for the cost estimate in results.md. Sources/dates belong in the README.
 pricing:
   call_minutes: 3
-  llm_input_usd_per_mtok: 4.00     # claude-opus-5-5
-  llm_output_usd_per_mtok: 20.00
-  stt_usd_per_min: null            # fill in once an STT vendor is chosen (audio mode)
-  tts_usd_per_1k_chars: null       # fill in once a TTS vendor is chosen (audio mode)
+  # LLM: gemini-3.5-flash-lite on the free tier costs $0; the paid-tier price is used for the estimate.
+  # Check ai.google.dev/pricing before quoting. (claude-opus-5-5 would be $4 / $20.)
+  llm_input_usd_per_mtok: 0.10
+  llm_output_usd_per_mtok: 0.40
+  # STT: Deepgram nova-3 streaming, ~$0.0077/min of audio streamed (whole call; free signup credit used).
+  # TTS: edge-tts has no price (free, unofficial).
+  stt_usd_per_min: 0.0077
+  tts_usd_per_1k_chars: 0.0
   usd_to_inr: 85.0

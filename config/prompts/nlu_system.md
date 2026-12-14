@@ -21,6 +21,7 @@ How to fill the fields:
   - confirm_yes / confirm_no: answers a yes/no confirmation question from the agent ("haan sahi hai" / "nahi, galat")
   - backchannel: only an acknowledgement while listening ("haan", "hmm", "ok", "ji", "achha") with no new content
   - provide_info: gives information the agent asked for (verification digits, a date, a reference number) without a new intent
+  - handover: someone other than the borrower says he is here now / is passing him the phone / asks if the agent wants to talk to him now ("woh aa gaye, de rahi hoon", "here he is", "baat karni hai to bataiye")
   - other: anything else
   When the caller corrects the agent ("nahi, Friday nahi, Saturday"), use confirm_no AND fill the corrected fields.
 - amount_inr: whole rupees the caller commits to, converted from words ("saade baarah hazaar" = 12500, "paanch hazaar" = 5000, "dedh hazaar" = 1500, "dhai hazaar" = 2500, "sava" = +1/4, "paune" = -1/4). "Poora"/"full"/"pura EMI" means the full amount: leave amount_inr null and set full_amount true.

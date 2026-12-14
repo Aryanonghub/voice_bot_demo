@@ -68,3 +68,46 @@ def test_callback_time(text, want):
 ])
 def test_language(text, want):
     assert detect_language(text) == want
+
+
+# --- STT output normalisation (audio mode) -------------------------------------------------------
+from agent.nlu.romanize import romanize  # noqa: E402
+
+
+@pytest.mark.parametrize("dev,roman", [
+    ("कल तक कर दूंगा", "kal tak kar dunga"),
+    ("परसों तक कर दूंगा", "parson tak kar dunga"),
+    ("Shukrawaar तक पूरा कर दूँगा", "Shukrawaar tak pura kar dunga"),
+    ("हाँ हाँ, कितना amount है?", "haan haan, kitna amount hai?"),
+    ("थीक है, ४८२१", "thik hai, 4821"),
+    ("पाँच हज़ार अभी", "paanch hazaar abhi"),
+    ("Last four digits 4821", "Last four digits 4821"),
+])
+def test_romanize(dev, roman):
+    assert romanize(dev) == roman
+
+
+def test_romanized_stt_output_parses():
+    today = dt.date(2026, 12, 15)
+    assert find_date(romanize("Shukrawaar तक पूरा कर दूँगा"), today) == dt.date(2026, 12, 18)
+    assert find_date(romanize("बाकी पंद्रह जनवरी को"), today) == dt.date(2027, 1, 15)
+    assert find_date("sun lo, main kal de dunga", today) == dt.date(2026, 12, 16)   # "sun" is not Sunday
+
+
+@pytest.mark.parametrize("text,value", [
+    ("chaar hazaar aath sau ikkis", 4821), ("unnis sau ikyaanve", 1991), ("unnees sau ikkyanve", 1991),
+    ("ek hazaar do sau chauntis", 1234), ("unnis sau pachaasi", 1985), ("pachpan sau", 5500), ("battees", 32),
+])
+def test_number_words_any_spelling(text, value):
+    assert parse_amount(text) == value
+
+
+def test_verification_from_spoken_number_words():
+    # STT returns spoken numbers as words; the rules fallback must still verify
+    from agent.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    f = understand("chaar hazaar aath sau ikkis", dt.date(2026, 12, 15), tz, 12450, "hinglish", "verification")
+    assert f.last4 == "4821"
+    f = understand("mera janm varsh unnis sau ikyaanve hai", dt.date(2026, 12, 15), tz, 12450, "hinglish", "verification")
+    assert f.birth_year == 1991
+    assert digits_in(romanize("चार शून्य सात एक दो तीन आठ नौ पांच छह एक दो")) == "407123895612"

@@ -38,6 +38,7 @@ class Config:
     settings: dict
     replies: dict
     nlu_system_prompt: str
+    responder_prompt: str = ""
 
 
 def _read_yaml(path: Path) -> dict:
@@ -56,4 +57,5 @@ def load_config(config_dir: str | None = None) -> Config:
         settings=_read_yaml(d / "settings.yaml"),
         replies=_read_yaml(d / "prompts" / "replies.yaml"),
         nlu_system_prompt=(d / "prompts" / "nlu_system.md").read_text(encoding="utf-8"),
+        responder_prompt=(d / "prompts" / "responder_system.md").read_text(encoding="utf-8"),
     )

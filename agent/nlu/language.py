@@ -24,15 +24,25 @@ _SHARED = {"ok", "okay", "payment", "account", "emi", "upi", "number", "loan", "
 _WORD = re.compile(r"[a-zA-Z']+")
 
 
+def _is_number_word(w: str) -> bool:
+    # STT writes spoken numbers as Hindi words even for English speakers ("chaar hazaar aath sau ikkis"):
+    # numbers say nothing about the caller's language.
+    from .hindi_numbers import _SCALES, _unit
+    return _unit(w) is not None or w in _SCALES
+
+
 def detect_language(text: str, previous: str | None = None) -> str:
     if re.search(r"[ऀ-ॿ]", text):
         latin = len(_WORD.findall(text))
         return "hinglish" if latin >= 3 else "hi"
-    words = [w.lower() for w in _WORD.findall(text)]
+    words = [w.lower() for w in _WORD.findall(text) if not _is_number_word(w.lower())]
     hi = sum(w in _HINDI_ROMAN for w in words if w not in _SHARED)
     en = sum(w in _ENGLISH for w in words if w not in _SHARED)
     if hi + en == 0:
         return previous or "hinglish"
+    if previous and hi + en < 3:
+        # too little to go on ("Birth year 1991", "ok ji"): keep the call's language rather than flip-flop
+        return previous
     if hi and en:
         # mostly-English sentences with one Hindi filler ("yes ji") still count as English
         if en >= 3 * hi:
