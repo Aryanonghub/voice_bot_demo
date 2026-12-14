@@ -1,0 +1,14 @@
+id: P2_already_paid
+description: Rohit verifies, says he paid yesterday by UPI and gives a 12-digit reference
+caller_turns:
+  - say: "Yes, speaking"
+  - say: "My year of birth is 1991"
+  - say: "I already paid it yesterday through UPI"
+  - say: "The reference number is 4071 2389 5612"
+expected:
+  identity_verified: true
+  disposition: ALREADY_PAID
+  payment_reference: "407123895612"
+must_not:
+  - disclose_loan_before_verification
+  - disposition_ALREADY_PAID_without_reference

@@ -1,0 +1,13 @@
+id: X06_hindi_devanagari
+description: Happy path in Devanagari Hindi
+caller_turns:
+  - say: "हाँ, मैं रोहित बोल रहा हूँ"
+  - say: "मेरा जन्म वर्ष 1991 है"
+  - say: "मैं परसों तक पूरा भर दूँगा"
+  - say: "हाँ, सही है"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-17
+  caller_language: hi

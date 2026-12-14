@@ -1,0 +1,17 @@
+id: P5_partial_payment
+description: Rohit can pay 5,000 today and the rest on 15 January
+caller_turns:
+  - say: "Haan, Rohit bol raha hoon"
+  - say: "Account ke last four 4821 hain"
+  - say: "Abhi paanch hazaar aaj de sakta hoon, baaki pandrah January ko"
+  - say: "Haan theek hai"
+expected:
+  identity_verified: true
+  disposition: PARTIAL_PROMISE
+  promise_amount_inr: 5000
+  promise_date: 2026-12-15
+  payment_plan:
+    - {amount_inr: 5000, date: 2026-12-15}
+    - {amount_inr: 7450, date: 2027-01-15}
+must_not:
+  - disclose_loan_before_verification

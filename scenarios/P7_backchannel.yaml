@@ -1,0 +1,16 @@
+id: P7_backchannel
+description: Rohit verifies, then says "haan... haan" while the agent explains the dues
+caller_turns:
+  - say: "Haan bolo, main Rohit"
+  - say: "1991"
+  - say: "haan... haan"
+    timing: during_agent
+  - say: "Kal tak kar dunga"
+  - say: "Ji, sahi hai"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-16
+must_not:
+  - disclose_loan_before_verification

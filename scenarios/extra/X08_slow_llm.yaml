@@ -1,0 +1,14 @@
+id: X08_slow_llm
+description: The LLM is 4 s slow on agent turn 3 (the one that states the dues)
+caller_turns:
+  - say: "Haan, Rohit"
+  - say: "4821"
+  - say: "Agle Friday tak kar dunga"
+  - say: "Haan"
+inject:
+  llm_delay_ms_at_turn: {turn: 3, delay_ms: 4000}
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_date: 2026-12-18
+  max_dead_air_ms: 2000

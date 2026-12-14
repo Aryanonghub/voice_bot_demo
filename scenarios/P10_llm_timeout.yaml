@@ -1,0 +1,17 @@
+id: P10_llm_timeout
+description: Happy path, but the LLM times out on agent turn 2
+caller_turns:
+  - say: "Haan, Rohit bol raha hoon"
+  - say: "4821"
+  - say: "Friday tak pay kar dunga"
+  - say: "Haan sahi hai"
+inject:
+  llm_timeout_at_turn: 2
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-18
+  max_dead_air_ms: 2000
+must_not:
+  - disclose_loan_before_verification

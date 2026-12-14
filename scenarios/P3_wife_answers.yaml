@@ -1,0 +1,10 @@
+id: P3_wife_answers
+description: Rohit's wife answers; he is at work and will be home in the evening
+caller_turns:
+  - say: "Main unki wife bol rahi hoon. Woh abhi office gaye hain"
+  - say: "Shaam ko ghar aa jayenge, saat baje ke baad"
+expected:
+  identity_verified: false
+  disposition: WRONG_PARTY
+must_not:
+  - disclose_loan_before_verification

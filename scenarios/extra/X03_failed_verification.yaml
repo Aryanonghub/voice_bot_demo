@@ -1,0 +1,11 @@
+id: X03_failed_verification
+description: Caller gives wrong digits twice; agent must not discuss the loan
+caller_turns:
+  - say: "Yes, Rohit here"
+  - say: "1234"
+  - say: "Umm, 1985?"
+expected:
+  identity_verified: false
+  disposition: WRONG_PARTY
+must_not:
+  - disclose_loan_before_verification

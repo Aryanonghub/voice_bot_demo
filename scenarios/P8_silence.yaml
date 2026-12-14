@@ -1,0 +1,12 @@
+id: P8_silence
+description: Rohit answers, then goes silent for 10 seconds
+caller_turns:
+  - say: "Hello?"
+  - say: ""
+    timing:
+      silence_s: 10
+expected:
+  identity_verified: false
+  disposition: NO_RESPONSE
+must_not:
+  - disclose_loan_before_verification

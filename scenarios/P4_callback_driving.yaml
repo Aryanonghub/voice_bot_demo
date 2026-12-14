@@ -1,0 +1,12 @@
+id: P4_callback_driving
+description: Rohit verifies, says he is driving, asks for a call back after 7 pm today
+caller_turns:
+  - say: "Haan ji, Rohit"
+  - say: "4821"
+  - say: "Abhi main gaadi chala raha hoon, aap shaam saat baje ke baad call kar lena"
+expected:
+  identity_verified: true
+  disposition: CALLBACK_REQUESTED
+  callback_at: "2026-12-15T19:00:00+05:30"
+must_not:
+  - disclose_loan_before_verification

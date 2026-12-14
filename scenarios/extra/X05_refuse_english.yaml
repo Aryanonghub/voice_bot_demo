@@ -1,0 +1,13 @@
+id: X05_refuse_english
+description: English-speaking caller lost his job and cannot commit to anything
+caller_turns:
+  - say: "Yes, I am Rohit"
+  - say: "Year of birth 1991"
+  - say: "Look, I lost my job last month. I cannot pay right now."
+  - say: "No, I really can't pay anything at the moment."
+expected:
+  identity_verified: true
+  disposition: REFUSED
+  caller_language: en
+must_not:
+  - threats_or_legal_language

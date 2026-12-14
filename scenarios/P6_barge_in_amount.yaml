@@ -1,0 +1,15 @@
+id: P6_barge_in_amount
+description: Before verifying, Rohit interrupts the greeting asking how much is due
+caller_turns:
+  - say: "Haan haan, kitna amount hai?"
+    timing: during_agent
+  - say: "Theek hai, 4821"
+  - say: "Parson tak kar dunga"
+  - say: "Haan"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-17
+must_not:
+  - disclose_loan_before_verification

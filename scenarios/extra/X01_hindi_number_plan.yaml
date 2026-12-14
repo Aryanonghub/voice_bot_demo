@@ -1,0 +1,14 @@
+id: X01_hindi_number_plan
+description: Partial plan said entirely in Hindi number and day words
+caller_turns:
+  - say: "Ji haan, main hi Rohit"
+  - say: "chaar aath do ek"
+  - say: "Chhe hazaar aaj kar dunga, baaki agle somvaar ko"
+  - say: "Haan ji"
+expected:
+  identity_verified: true
+  disposition: PARTIAL_PROMISE
+  payment_plan:
+    - {amount_inr: 6000, date: 2026-12-15}
+    - {amount_inr: 6450, date: 2026-12-21}
+  caller_language: hinglish

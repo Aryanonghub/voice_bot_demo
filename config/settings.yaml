@@ -1,0 +1,28 @@
+# Vendor, model and timing settings. Change here, not in code.
+nlu:
+  provider: anthropic          # anthropic | rules   (rules = offline keyword NLU, no key needed)
+  fallback: rules              # used when the primary NLU fails, times out or refuses
+  model: claude-opus-5-5
+  effort: low                  # one short extraction per turn; low keeps latency down
+  max_tokens: 2048
+  timeout_s: 3.0               # give up on the LLM after this and use the fallback
+
+timing:
+  holding_line_after_s: 1.2    # say a filler line if the reply isn't ready by then (rule 6: < 2 s dead air)
+  reprompt_after_silence_s: 5  # rule 7
+  words_per_second: 2.5        # estimate of how long the agent takes to speak a reply (text mode)
+  barge_in_heard_s: 1.0        # in text mode, how much of the agent's line was spoken before a barge-in
+
+opening_language: hinglish     # language of the first line, before we hear the caller
+
+verification:
+  max_attempts: 2              # one retry (Section 4, step 3)
+
+# Unit prices for the cost estimate in results.md. Sources/dates belong in the README.
+pricing:
+  call_minutes: 3
+  llm_input_usd_per_mtok: 4.00     # claude-opus-5-5
+  llm_output_usd_per_mtok: 20.00
+  stt_usd_per_min: null            # fill in once an STT vendor is chosen (audio mode)
+  tts_usd_per_1k_chars: null       # fill in once a TTS vendor is chosen (audio mode)
+  usd_to_inr: 85.0

@@ -1,0 +1,13 @@
+id: X04_correction
+description: Caller corrects the promised date when the agent reads it back
+caller_turns:
+  - say: "Haan bol raha hoon"
+  - say: "4821"
+  - say: "Friday tak de dunga"
+  - say: "Nahi nahi, Friday nahi, Saturday tak"
+  - say: "Haan, ab sahi hai"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_amount_inr: 12450
+  promise_date: 2026-12-19

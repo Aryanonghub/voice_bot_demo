@@ -1,0 +1,12 @@
+id: X10_barge_in_during_dues
+description: Caller interrupts the dues explanation with a plan (a real barge-in, not a backchannel)
+caller_turns:
+  - say: "Haan ji"
+  - say: "4821"
+  - say: "Haan pata hai, kal subah tak kar dunga"
+    timing: during_agent
+  - say: "Haan"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_date: 2026-12-16

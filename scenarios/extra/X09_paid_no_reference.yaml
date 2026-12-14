@@ -1,0 +1,13 @@
+id: X09_paid_no_reference
+description: Caller says he paid but doesn't have the reference handy
+caller_turns:
+  - say: "Haan Rohit bol raha hoon"
+  - say: "4821"
+  - say: "Maine toh pichle hafte hi payment kar diya tha"
+  - say: "Abhi reference number mere paas nahi hai"
+expected:
+  identity_verified: true
+  disposition: ALREADY_PAID
+  payment_reference: null
+must_not:
+  - disposition_ALREADY_PAID_without_reference

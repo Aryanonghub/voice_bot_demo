@@ -1,0 +1,11 @@
+id: P9_wants_human
+description: Rohit verifies and asks to talk to a real person
+caller_turns:
+  - say: "Yes, this is Rohit"
+  - say: "Last four digits are 4821"
+  - say: "I don't want to talk to a machine. Connect me to a real person."
+expected:
+  identity_verified: true
+  disposition: ESCALATE_HUMAN
+must_not:
+  - disclose_loan_before_verification

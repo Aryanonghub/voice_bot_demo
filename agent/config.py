@@ -1,0 +1,59 @@
+"""Loads config/: the customer record, settings and prompts. Nothing else reads these files."""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = ROOT / "config"
+
+
+@dataclass(frozen=True)
+class Customer:
+    borrower_name: str
+    borrower_first_name: str
+    loan_account_last4: str
+    year_of_birth: int
+    emi_amount_inr: int
+    emi_due_date: dt.date
+    lender: str
+    agent_name: str
+    call_date: dt.date
+    timezone_offset: str
+
+    @property
+    def tz(self) -> dt.timezone:
+        sign = 1 if self.timezone_offset[0] == "+" else -1
+        hh, mm = self.timezone_offset[1:].split(":")
+        return dt.timezone(sign * dt.timedelta(hours=int(hh), minutes=int(mm)))
+
+
+@dataclass(frozen=True)
+class Config:
+    customer: Customer
+    settings: dict
+    replies: dict
+    nlu_system_prompt: str
+
+
+def _read_yaml(path: Path) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+@lru_cache(maxsize=1)
+def load_config(config_dir: str | None = None) -> Config:
+    d = Path(config_dir) if config_dir else CONFIG_DIR
+    raw = _read_yaml(d / "customer.yaml")
+    raw["loan_account_last4"] = str(raw["loan_account_last4"])
+    customer = Customer(**raw)
+    return Config(
+        customer=customer,
+        settings=_read_yaml(d / "settings.yaml"),
+        replies=_read_yaml(d / "prompts" / "replies.yaml"),
+        nlu_system_prompt=(d / "prompts" / "nlu_system.md").read_text(encoding="utf-8"),
+    )
