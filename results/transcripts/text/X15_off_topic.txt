@@ -1,0 +1,17 @@
+X15_off_topic (text mode): PASS
+Caller asks unrelated questions before and after verification; agent declines politely, never answers, stays on the call's goal
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-16, callback=None, reference=None, language=hinglish
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: What is 2 into 2?
+   9.60s   agent: Sorry, I can't help with that. I'm calling from Sahyog Finance about a personal matter for Rohit. May I speak with Rohit Sharma, please?
+  19.20s  caller: Haan, main Rohit bol raha hoon
+  21.60s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  28.40s  caller: 4821
+  28.80s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  38.40s  caller: Accha ye batao, aaj cricket match ka score kya hai?
+  42.40s   agent: Maaf kijiye, main is baare mein madad nahi kar sakti. Main sirf aapke Sahyog Finance EMI ke baare mein baat kar sakti hoon. Toh aap yeh payment kab tak kar paayenge?
+  54.80s  caller: Theek hai, kal tak kar dunga
+  57.20s   agent: Theek hai, toh 12,450 rupaye, Wednesday, 16 December tak. Sahi hai?
+  61.60s  caller: Haan sahi hai
+  62.80s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

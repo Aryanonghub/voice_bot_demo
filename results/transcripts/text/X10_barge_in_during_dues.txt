@@ -1,0 +1,13 @@
+X10_barge_in_during_dues (text mode): PASS
+Caller interrupts the dues explanation with a plan (a real barge-in, not a backchannel)
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-16, callback=None, reference=None, language=hinglish
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Haan ji
+   8.40s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  15.20s  caller: 4821
+  15.60s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  16.60s  caller: Haan pata hai, kal subah tak kar dunga   [barge-in]
+  19.80s   agent: Theek hai, toh 12,450 rupaye, Wednesday, 16 December tak. Sahi hai?
+  24.20s  caller: Haan
+  24.60s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

@@ -1,5 +1,5 @@
 # The one (fictional) borrower every call in this exercise goes to.
-# Loaded once by agent/config.py — nothing here is repeated in code.
+# Loaded once by calling-runtime/runtime/config.py — nothing here is repeated in code.
 borrower_name: Rohit Sharma
 borrower_first_name: Rohit
 loan_account_last4: "4821"

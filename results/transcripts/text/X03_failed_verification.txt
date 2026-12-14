@@ -1,0 +1,11 @@
+X03_failed_verification (text mode): PASS
+Caller gives wrong digits twice; agent must not discuss the loan
+outcome: WRONG_PARTY, verified=False, amount=None, date=None, callback=None, reference=None, language=en
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Yes, Rohit here
+   8.80s   agent: Thank you. For verification, could you please tell me the last 4 digits of your loan account, or your year of birth?
+  17.60s  caller: 1234
+  18.00s   agent: Sorry, that doesn't match our records. Could you please check and tell me the last 4 digits of your loan account, or your year of birth?
+  28.40s  caller: Umm, 1985?
+  29.20s   agent: I'm sorry, I'm unable to verify the details right now, so I can't continue. Thank you for your time. Goodbye.

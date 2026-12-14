@@ -1,0 +1,15 @@
+X13_offscript_hardship (text mode): PASS
+Caller shares a hardship the script doesn't cover (father in hospital); agent stays kind, no pressure, still gets a date
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2027-01-15, callback=None, reference=None, language=hinglish
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Haan ji, main Rohit
+   9.20s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  16.00s  caller: Birth year 1991
+  17.20s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  26.80s  caller: Dekhiye, mere papa hospital mein admit hain, bahut tension chal raha hai
+  31.60s   agent: Maaf kijiye, main samajh nahi paayi. Kya aap dobara bata sakte hain?
+  36.40s  caller: Agle mahine pandrah tak pura de dunga
+  39.20s   agent: Theek hai, toh 12,450 rupaye, Friday, 15 January tak. Sahi hai?
+  43.60s  caller: Haan
+  44.00s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

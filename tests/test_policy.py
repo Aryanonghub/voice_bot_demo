@@ -1,6 +1,6 @@
 """The templates must never trip the agent's own guard or the harness checks before verification."""
-from agent.config import load_config
-from agent.policy import violates
+from runtime.config import load_config
+from runtime.call.policy import violates
 
 PRE_VERIFICATION_KEYS = ["opening", "ask_for_borrower", "verify_ask", "verify_retry", "verify_failed_close",
                          "verify_needed", "third_party_ask", "third_party_close", "handover_ack", "off_topic_pre", "off_topic_close", "wrong_number_close", "reprompt",
@@ -26,8 +26,8 @@ def test_all_languages_have_all_keys():
 
 
 def test_guard_on_llm_written_lines():
-    from agent.config import load_config
-    from agent.policy import violates
+    from runtime.config import load_config
+    from runtime.call.policy import violates
     c = load_config().customer
     ok = ["I'm sorry, but I don't have information on late fees or discounts. A team member will discuss options.",
           "Main discount nahi de sakti, lekin team aapse baat karegi."]

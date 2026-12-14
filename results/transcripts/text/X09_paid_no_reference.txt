@@ -1,0 +1,13 @@
+X09_paid_no_reference (text mode): PASS
+Caller says he paid but doesn't have the reference handy
+outcome: ALREADY_PAID, verified=True, amount=None, date=None, callback=None, reference=None, language=hinglish
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Haan Rohit bol raha hoon
+   9.60s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  16.40s  caller: 4821
+  16.80s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  26.40s  caller: Maine toh pichle hafte hi payment kar diya tha
+  30.00s   agent: Bataane ke liye dhanyavaad. Kya aap UPI ya transaction reference number bata sakte hain, taaki hum check kar saken?
+  37.60s  caller: Abhi reference number mere paas nahi hai
+  40.40s   agent: Koi baat nahi. Maine note kar liya hai ki aap payment kar chuke hain, team verify kar legi. Dhanyavaad, Rohit ji.

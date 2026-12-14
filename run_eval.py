@@ -3,7 +3,7 @@
 
     python run_eval.py scenarios/                      # text mode, NLU from config/settings.yaml
     python run_eval.py scenarios/ --nlu rules          # offline, no API key
-    python run_eval.py scenarios/P1_happy_path.yaml new_scenarios/
+    python run_eval.py scenarios/starter/P1_happy_path.yaml new_scenarios/
     python run_eval.py scenarios/ --mode both          # text for all, then audio (real time, ~1 min/scenario)
     python run_eval.py scenarios/ --mode audio --stt mlx --tts say --nlu rules   # audio fully offline
 """
@@ -13,12 +13,15 @@ import argparse
 import sys
 from pathlib import Path
 
+# The agent lives in calling-runtime/ (a folder name with a hyphen, so not a package): put it on the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "calling-runtime"))
+
 from dotenv import load_dotenv
 
-from agent.config import load_config
-from agent.pipeline import make_nlu
+from runtime.config import load_config
+from runtime.call.pipeline import make_nlu
 from harness.report import write_report
-from harness.runner_text import run_text
+from harness.runners.text import run_text
 from harness.scenario import ScenarioError, discover, load_scenario
 
 
@@ -26,10 +29,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", nargs="+", help="scenario files or folders")
     ap.add_argument("--mode", choices=["text", "audio", "both"], default="text")
-    ap.add_argument("--nlu", choices=["chain", "groq", "gemini", "anthropic", "rules"], help="override nlu.provider in settings.yaml")
-    ap.add_argument("--stt", choices=["deepgram", "groq", "mlx", "whisper", "sarvam"], help="override audio.stt.provider")
-    ap.add_argument("--tts", choices=["edge", "say", "sarvam"], help="override audio.tts.provider")
-    ap.add_argument("--out", default="results.md")
+    ap.add_argument("--nlu", choices=["chain", "groq", "gemini", "rules"], help="override nlu.provider in settings.yaml")
+    ap.add_argument("--stt", choices=["deepgram", "groq", "mlx", "whisper"], help="override audio.stt.provider")
+    ap.add_argument("--tts", choices=["edge", "say"], help="override audio.tts.provider")
+    ap.add_argument("--out", default="results/results.md")
     ap.add_argument("--runs-dir", default="runs", help="per-call transcripts and outcome JSON")
     args = ap.parse_args()
 
@@ -38,11 +41,10 @@ def main() -> int:
     provider = args.nlu or cfg.settings["nlu"]["provider"]
     nlu = make_nlu(cfg, provider)
     n = cfg.settings["nlu"]
-    label = {"anthropic": f"Claude {n['model']} (effort {n.get('effort')})",
-             "chain": f"chain: Groq {n.get('groq_model')} → Gemini {n['gemini_model']} (+ {', '.join(n.get('gemini_fallback_models') or [])}) on rate limits",
+    label = {             "chain": f"chain: Groq {n.get('groq_model')} → Gemini {n['gemini_model']} (+ {', '.join(n.get('gemini_fallback_models') or [])}) on rate limits",
              "groq": f"Groq {n.get('groq_model')}",
              "gemini": f"Gemini {n['gemini_model']} (Google AI Studio; on 429/503: {', '.join(n.get('gemini_fallback_models') or []) or 'none'})"}.get(provider, "rules (offline keyword NLU)")
-    cfg.settings["nlu"]["active_model"] = {"anthropic": n["model"], "gemini": n["gemini_model"], "groq": n.get("groq_model"),
+    cfg.settings["nlu"]["active_model"] = {"gemini": n["gemini_model"], "groq": n.get("groq_model"),
                                            "chain": f"{n.get('groq_model')} → {n['gemini_model']}"}.get(provider, "none (rules)")
 
     scenarios = []
@@ -57,14 +59,14 @@ def main() -> int:
     audio_labels = None
     for mode in modes:
         if mode == "audio":
-            from agent.audio.stt import STT
-            from agent.audio.tts import TTS
-            from harness.runner_audio import run_audio
+            from runtime.providers.stt import STT
+            from runtime.providers.tts import TTS
+            from harness.runners.audio import run_audio
             a = cfg.settings["audio"]
             stt, tts = STT(a["stt"], args.stt), TTS(a["tts"], args.tts)
-            from agent.audio.livekit_turn import LiveKitTurn
-            from agent.audio.smart_turn import SmartTurn
-            from agent.audio.vad import Endpointer
+            from runtime.turns.livekit_turn import LiveKitTurn
+            from runtime.turns.smart_turn import SmartTurn
+            from runtime.turns.vad import Endpointer
             kind = a.get("turn_model", "smart_turn")
             td = LiveKitTurn(a.get("livekit_turn", {})) if kind == "livekit" else \
                 SmartTurn({**a.get("smart_turn", {}), "enabled": kind == "smart_turn"})

@@ -4,9 +4,9 @@ import shutil
 import numpy as np
 import pytest
 
-from agent.audio.pcm import FRAME, RATE, frames, from_wav_bytes, to_wav_bytes, trim
-from agent.audio.turn_taking import is_backchannel
-from agent.audio.vad import Endpointer
+from runtime.voice.pcm import FRAME, RATE, frames, from_wav_bytes, to_wav_bytes, trim
+from runtime.turns.turn_taking import is_backchannel
+from runtime.turns.vad import Endpointer
 
 VAD_CFG = {"aggressiveness": 2, "min_speech_ms": 120, "end_silence_ms": 500, "preroll_ms": 200}
 
@@ -32,7 +32,7 @@ def test_backchannel_words(text, expected):
 
 @pytest.mark.skipif(not shutil.which("say"), reason="needs macOS say")
 def test_endpointer_finds_one_utterance():
-    from agent.audio.tts import SayTTS
+    from runtime.providers.tts import SayTTS
     speech = trim(SayTTS({}).synth("Haan, Rohit bol raha hoon", voice="Rishi"))
     stream = np.concatenate([np.zeros(RATE // 2, np.int16), speech, np.zeros(RATE, np.int16)])
     ep = Endpointer(VAD_CFG)
@@ -46,13 +46,13 @@ def test_endpointer_finds_one_utterance():
                                           ("Hai.", "unsure"), ("", "unsure"), ("Ruko ruko", "interrupt"),
                                           ("kitna amount", "interrupt"), ("Haan, kitna amount hai?", "interrupt")])
 def test_classify_partial(text, verdict):
-    from agent.audio.turn_taking import classify_partial
+    from runtime.turns.turn_taking import classify_partial
     assert classify_partial(text) == verdict
 
 
 def test_echo_guard():
     from collections import deque
-    from agent.audio.session import VoiceSession
+    from runtime.voice.session import VoiceSession
     s = VoiceSession.__new__(VoiceSession)
     s.echo_max_dbfs = -40
     s.recent_said = deque(["Namaste, main Priya bol rahi hoon Sahyog Finance se.", "Ek second, please.",
@@ -60,7 +60,7 @@ def test_echo_guard():
     # what the laptop mic actually picked up in a live test without headphones
     assert s._is_echo("namaste.") and s._is_echo("ek sec")
     assert not s._is_echo("ek") and not s._is_echo("ji")    # one short word: could be the caller
-    from agent.nlu.romanize import romanize
+    from runtime.nlu.romanize import romanize
     assert s._is_echo(romanize("ek 2nd."))        # Deepgram's numerals option writes "second" as "2nd"
     # loudness decides when the words match: a person saying "Namaste!" into the mic vs faint leakage
     loud = (np.sin(np.arange(16000) / 3) * 10000).astype(np.int16)     # ~-13 dBFS
@@ -72,7 +72,7 @@ def test_echo_guard():
 
 
 def test_unfinished_turns_and_spellings():
-    from agent.audio.turn_taking import is_backchannel, looks_unfinished
+    from runtime.turns.turn_taking import is_backchannel, looks_unfinished
     assert looks_unfinished("main yah") and looks_unfinished("mera birth year to nahin lekin")
     assert not looks_unfinished("kal tak kar dunga.") and not looks_unfinished("4821")
     assert is_backchannel("achchhi achchha,") and is_backchannel("accha")    # romanised अच्छा spellings

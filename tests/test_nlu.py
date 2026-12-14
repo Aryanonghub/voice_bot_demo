@@ -2,9 +2,9 @@ import datetime as dt
 
 import pytest
 
-from agent.nlu.dates import find_callback_time, find_date, find_dates
-from agent.nlu.hindi_numbers import digits_in, parse_amount, parse_amounts
-from agent.nlu.language import detect_language
+from runtime.nlu.dates import find_callback_time, find_date, find_dates
+from runtime.nlu.hindi_numbers import digits_in, parse_amount, parse_amounts
+from runtime.nlu.language import detect_language
 
 TODAY = dt.date(2026, 12, 15)   # Tuesday
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -71,7 +71,7 @@ def test_language(text, want):
 
 
 # --- STT output normalisation (audio mode) -------------------------------------------------------
-from agent.nlu.romanize import romanize  # noqa: E402
+from runtime.nlu.romanize import romanize  # noqa: E402
 
 
 @pytest.mark.parametrize("dev,roman", [
@@ -104,7 +104,7 @@ def test_number_words_any_spelling(text, value):
 
 def test_verification_from_spoken_number_words():
     # STT returns spoken numbers as words; the rules fallback must still verify
-    from agent.nlu.rules import understand
+    from runtime.nlu.rules import understand
     tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
     f = understand("chaar hazaar aath sau ikkis", dt.date(2026, 12, 15), tz, 12450, "hinglish", "verification")
     assert f.last4 == "4821"
@@ -114,7 +114,7 @@ def test_verification_from_spoken_number_words():
 
 
 def test_off_topic_guardrail_rules():
-    from agent.nlu.rules import understand
+    from runtime.nlu.rules import understand
     tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
     u = lambda t, e="plan": understand(t, dt.date(2026, 12, 15), tz, 12450, "hinglish", e)
     assert u("What is 2 into 2?", "identity").intent == "off_topic"
@@ -132,5 +132,5 @@ def test_off_topic_guardrail_rules():
     ("My salary comes next week, I will pay then", "en"),
 ])
 def test_filler_language_by_majority(text, expected):
-    from agent.nlu.language import dominant_language
+    from runtime.nlu.language import dominant_language
     assert dominant_language(text, "hinglish") == expected
