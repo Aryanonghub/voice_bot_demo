@@ -62,7 +62,18 @@ def main() -> int:
             from harness.runner_audio import run_audio
             a = cfg.settings["audio"]
             stt, tts = STT(a["stt"], args.stt), TTS(a["tts"], args.tts)
+            from agent.audio.livekit_turn import LiveKitTurn
+            from agent.audio.smart_turn import SmartTurn
+            from agent.audio.vad import Endpointer
+            kind = a.get("turn_model", "smart_turn")
+            td = LiveKitTurn(a.get("livekit_turn", {})) if kind == "livekit" else \
+                SmartTurn({**a.get("smart_turn", {}), "enabled": kind == "smart_turn"})
+            vad = Endpointer(a["vad"])
+            wait = (a["vad"]["end_silence_ms_livekit"] if kind == "livekit" else a["vad"]["end_silence_ms_with_turn_model"]) \
+                if td.available else a["vad"]["end_silence_ms"]
             audio_labels = {"stt": stt.label, "tts": tts.label,
+                            "vad": (f"{'Silero VAD (ONNX)' if vad.engine == 'silero' else 'webrtcvad'}, {wait} ms silence, then "
+                                    + (td.label if td.available else f"a trailing-word check only ({td.error or kind})")),
                             "caller": f"edge-tts {a['caller_voice']} (macOS say if unreachable)"}
             print(f"audio mode — STT: {stt.label}; TTS: {tts.label}", file=sys.stderr)
         for scn in scenarios:

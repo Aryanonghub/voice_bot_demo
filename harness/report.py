@@ -41,8 +41,7 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
         lines += [f"- Audio mode STT: {audio_labels['stt']}",
                   f"- Audio mode agent TTS: {audio_labels['tts']}",
                   f"- Audio mode caller voice (harness only): {audio_labels['caller']}",
-                  "- VAD / end-of-speech: webrtcvad, "
-                  f"{settings['audio']['vad']['end_silence_ms']} ms of silence ends a caller turn"]
+                  f"- VAD / end of turn: {audio_labels.get('vad', 'n/a')}"]
     else:
         lines.append("- STT / TTS: none (text mode only in this run)")
     lines.append("")
@@ -101,7 +100,13 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
                       "| stage | p50 (ms) | p95 (ms) | max (ms) |", "|---|---|---|---|",
                       row("end-of-speech detection (VAD silence wait)", "endpoint_ms"),
                       row("STT", "stt_ms"), row("NLU (LLM or fallback)", "nlu_ms"),
-                      row("TTS, first sentence", "tts_first_ms"), row("**turn latency (audio-measured)**", "latency_ms"), ""]
+                      row("TTS, first sentence", "tts_first_ms"), row("**turn latency (audio-measured)**", "latency_ms")]
+            ans = [x for r in rs for x in r.get("answer_latencies_ms", [])]
+            lines += [f"| time to the real answer (fillers excluded; queue time) | {_ms(percentile(ans, 50))} | "
+                      f"{_ms(percentile(ans, 95))} | {_ms(max(ans, default=None))} |", "",
+                      "Turn latency counts a filler line (\"Achha.\", \"One moment, please.\") as the agent's first audio: "
+                      "fillers exist so the caller never waits in silence (rule 6). The last row is when the actual "
+                      "answer was queued, so it shows the cost of the slow stages (mostly the free-tier LLM).", ""]
             hits = sum(r.get("tts_cache", {}).get("hits", 0) for r in rs)
             misses = sum(r.get("tts_cache", {}).get("misses", 0) for r in rs)
             holds = sum(r["holding_lines"] for r in rs)

@@ -38,29 +38,62 @@ def _is_number_word(w: str) -> bool:
     return _unit(w) is not None or w in _SCALES
 
 
+# Language is decided by GRAMMAR words, not nouns: Hinglish borrows English nouns ("salary", "next week",
+# "payment") into Hindi sentences, so "Okay so my salary aayegi next week tab de dunga" is Hindi.
+_EN_GRAMMAR = set("""
+i i'm im i'll ill i've ive i'd me my mine you your yours he him his she her it its it's we our they their them
+is am are was were be been will would can could shall should does did don't dont can't cant won't wont didn't
+doesn't isn't aren't wasn't have has had the an this that these those and or but because if then of in on at
+for with from by about not yes what when where why how who which let let's that's there here already just
+really very also only still please would've should've into than
+""".split())
+_HI_GRAMMAR = set("""
+hai hain hoon hun hu tha thi ka ki ke ko se mein me par tak ne bhi toh main mai mera meri mere mujhe mujhko hum
+humko humara hamara aap aapka aapki aapke apna apni apne woh wo yeh ye vah yah vo kya kyun kyon kab kaise kahan
+jab tab lekin magar aur ya nahi nahin na haan ji abhi phir bas sab kuch koi kisi unka unki unke unhe usko isko
+uska iska kar karna karni karunga karungi karenge kardunga dunga dungi denge de dena doonga dijiye raha rahi rahe
+sakta sakti sakte paunga paungi paayenge hoga hogi jayega jayegi jaayega jaayegi aayega aayegi aayenge aa gaya
+gaye gayi bol bolo boliye bataiye batao chahiye wala wali wale
+""".split())
+_HI_VERB = re.compile(r"(unga|ungi|enge|egi|ega|iye|iyega|enge|wala|wali)$")
+
+
+def _scores(text: str) -> tuple[int, int, int]:
+    """(hindi, english, devanagari) counts of grammar words; nouns and numbers are neutral."""
+    dev = len(re.findall(r"[\u0900-\u097F]+", text))
+    hi = en = 0
+    for w in (w.lower() for w in _WORD.findall(text)):
+        if _is_number_word(w):
+            continue
+        if w in _HI_GRAMMAR or (len(w) > 4 and _HI_VERB.search(w)):
+            hi += 1
+        elif w in _EN_GRAMMAR:
+            en += 1
+    return hi + dev, en, dev
+
+
 def detect_language(text: str, previous: str | None = None) -> str:
-    """Follows the caller immediately: an all-English utterance gets English, an all-Hindi one Hindi /
-    Hinglish. The previous language is kept only when there is no signal at all ("4821", "ok")."""
+    """The language to reply in. Follows the caller turn by turn, by majority of grammar words (the same
+    rule that picks the fillers, so the two always agree). An explicit request ("can you speak in
+    English?", "Hindi mein baat karo") wins; no signal at all ("4821", "ok") keeps the current language."""
     if _ASK_EN.search(text):
         return "en"
     if _ASK_HI.search(text):
         return "hinglish" if not re.search(r"[ऀ-ॿ]", text) else "hi"
-    if re.search(r"[ऀ-ॿ]", text):
-        latin = len(_WORD.findall(text))
-        return "hinglish" if latin >= 3 else "hi"
-    words = [w.lower() for w in _WORD.findall(text) if not _is_number_word(w.lower())]
-    hi = sum(w in _HINDI_ROMAN for w in words if w not in _SHARED)
-    en = sum(w in _ENGLISH for w in words if w not in _SHARED)
-    if hi + en == 0:
-        return previous or "hinglish"
-    if hi and en:
-        # mostly-English sentences with one Hindi filler ("yes ji") still count as English
-        if en >= 3 * hi:
-            return "en"
-        if hi >= 4 * en and previous == "hi":
-            return "hi"
-        return "hinglish"
-    if en:
+    lang = dominant_language(text, previous or "hinglish")
+    if lang == "hinglish" and previous == "hi" and _scores(text)[1] == 0:
+        return "hi"        # a Hindi (Devanagari) caller answering in Roman script stays Hindi
+    return lang
+
+
+def dominant_language(text: str, previous: str = "hinglish") -> str:
+    """Which language carries most of this sentence, by majority of grammar words (nouns and numbers
+    don't count: "my salary aayegi next week tab de dunga" is Hindi).
+    Used to pick filler lines the moment the transcript arrives: "en" → English fillers, otherwise
+    Hindi ones ("hi" for Devanagari-dominant, "hinglish" for Roman Hindi)."""
+    hi, en, dev = _scores(text)
+    if en > hi:
         return "en"
-    # Roman-script Hindi with no English words: callers usually expect a Hinglish reply
-    return "hi" if previous == "hi" else "hinglish"
+    if hi > en:
+        return "hi" if dev > hi - dev else "hinglish"
+    return previous

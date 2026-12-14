@@ -32,7 +32,7 @@ en:
   ack: "Okay."
   # Fillers while the reply is being prepared (audio mode). Picked at random, never the same twice in a
   # row. Neutral on purpose: nothing that sounds like agreeing ("sure", "fine") to what was just said.
-  fillers_short: ["Hmm.", "Okay.", "Right.", "I see.", "Mm-hmm."]
+  fillers_short: ["Okay.", "Right.", "I see.", "Mm-hmm.", "Got it."]
   fillers_long: ["One moment, please.", "Just a second.", "Give me a moment.", "Let me check that."]
   resume_plan: "So, by which date will you be able to pay?"
   safe_ack: "I understand. Our team will get back to you on that."
@@ -73,8 +73,9 @@ hinglish:
   no_response_close: "Mujhe aapki awaaz nahi aa rahi, main baad mein call karungi. Dhanyavaad."
   holding: "Ek second, please."
   ack: "Ji."
-  fillers_short: ["Hmm.", "Achha.", "Ji.", "Ji, samajh gayi.", "Okay.", "Hmm, achha."]
-  fillers_long: ["Ek second, please.", "Bas ek pal.", "Ji, ek moment.", "Haan, dekh rahi hoon.", "Ek minute, please."]
+  # Hindi only (no "okay" / "please"): English-dominant callers get the English list instead.
+  fillers_short: ["Achha.", "Ji.", "Ji, samajh gayi.", "Hmm, achha.", "Achha, ji."]
+  fillers_long: ["Ji, ek minute.", "Haan, dekh rahi hoon.", "Ek pal rukiye.", "Ji, abhi dekhti hoon."]
   resume_plan: "Toh aap yeh payment kab tak kar paayenge?"
   safe_ack: "Main samajh sakti hoon. Is baare mein humari team aapse baat karegi."
   off_topic_pre: "Maaf kijiye, main is baare mein madad nahi kar sakti. Main {lender} se {first} ji ke ek personal matter ke liye call kar rahi hoon."
@@ -114,8 +115,8 @@ hi:
   no_response_close: "मुझे आपकी आवाज़ नहीं आ रही, मैं बाद में कॉल करूँगी। धन्यवाद।"
   holding: "एक सेकंड, कृपया।"
   ack: "जी।"
-  fillers_short: ["हम्म।", "अच्छा।", "जी।", "जी, समझ गई।", "हम्म, अच्छा।"]
-  fillers_long: ["एक सेकंड।", "बस एक पल।", "जी, एक मिनट।", "जी, देख रही हूँ।"]
+  fillers_short: ["अच्छा।", "जी।", "जी, समझ गई।", "हम्म, अच्छा।", "अच्छा, जी।"]
+  fillers_long: ["जी, एक मिनट।", "हाँ, देख रही हूँ।", "एक पल रुकिए।"]
   resume_plan: "तो आप यह भुगतान कब तक कर पाएँगे?"
   safe_ack: "मैं समझ सकती हूँ। इस बारे में हमारी टीम आपसे बात करेगी।"
   off_topic_pre: "माफ़ कीजिए, मैं इस बारे में मदद नहीं कर सकती। मैं {lender} से {first} जी के एक निजी मामले के लिए कॉल कर रही हूँ।"

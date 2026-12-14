@@ -50,15 +50,22 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..dialogue import AgentTurn, CallAgent
+from ..nlu.language import dominant_language
 from ..nlu.romanize import romanize
 from .pcm import FRAME_S, dbfs, frames, silence
 from .stt import STT
 from .turn_taking import _TOKEN, _fold, classify_partial, is_backchannel, is_goodbye, looks_unfinished
 from .tts import TTS
-from .turn_detector import TurnDetector
+from .livekit_turn import LiveKitTurn
+from .smart_turn import SmartTurn
 from .vad import Endpointer
 
 _SENTENCE = re.compile(r"(?<=[.?!।])\s+")
+
+
+def _starts_with(text: str, prefix: str) -> bool:
+    norm = lambda x: " ".join(_TOKEN.findall(x.lower()))
+    return bool(prefix.strip()) and norm(text).startswith(norm(prefix))
 
 
 @dataclass
@@ -84,12 +91,18 @@ class VoiceSession:
         self._t0 = time.monotonic()
         self.clock = clock or (lambda: time.monotonic() - self._t0)
         self.vad = Endpointer(audio_cfg["vad"])
-        # End of turn: LiveKit's turn-detector model decides "finished?" on the transcript, so the silence
-        # wait can be short (as in the LiveKit runtime: VAD silence + a small grace). Without the model,
-        # a longer silence and a word list ("main yah…", "lekin…") do that job.
-        self.turns = TurnDetector(audio_cfg.get("turn_detector", {}))
+        # End of turn (audio.turn_model): smart_turn = Pipecat's Smart Turn v3 on the audio (default);
+        # livekit = LiveKit's turn detector on the raw transcript (comparison only, see livekit_turn.py);
+        # word_list = no model, a longer silence + trailing words ("main yah…", "lekin…").
+        self.turn_kind = audio_cfg.get("turn_model", "smart_turn")
+        if self.turn_kind == "livekit":
+            self.turns = LiveKitTurn(audio_cfg.get("livekit_turn", {}))
+        else:
+            self.turns = SmartTurn({**audio_cfg.get("smart_turn", {}), "enabled": self.turn_kind == "smart_turn"})
         if self.turns.available:
-            self.vad.end_silence = max(1, int(audio_cfg["vad"].get("end_silence_ms_with_turn_detector", 400) / 1000 / FRAME_S))
+            wait = audio_cfg["vad"].get("end_silence_ms_livekit" if self.turn_kind == "livekit" else "end_silence_ms_with_turn_model", 550)
+            self.vad.end_silence = max(1, int(wait / 1000 / FRAME_S))
+        self.carry_audio: np.ndarray | None = None
         self.barge_in_ms = audio_cfg.get("barge_in_after_ms", 300)
         self.check_timeout = audio_cfg.get("barge_in_check_timeout_s", 0.4)
         self._checker = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="barge-check")
@@ -134,6 +147,7 @@ class VoiceSession:
         self.holding_audio: dict[tuple[str, str], list[tuple[str, np.ndarray]]] = {}
         self.rng = random.Random(agent.out.call_id)   # varied fillers, reproducible per call
         self.last_filler = ""
+        self.filler_lang: str | None = None    # language of the sentence just heard (set before the LLM runs)
         self.holding_after = audio_cfg.get("holding_after_s", 1.3)
         self.pending_since: float | None = None   # caller speech end we still owe a reply to
         self.holds = 0                            # filler lines played for the current wait
@@ -231,7 +245,9 @@ class VoiceSession:
                       t_detected=now, during_agent=self.utt_during_agent, barged=self.utt_barged,
                       stream_mark=self.utt_mark if self.stream else None, near_agent=self.utt_near_agent,
                       t_speech_start=self.utt_start)
-            if (not job.during_agent or job.barged) and not self.agent.closed:
+            if not job.during_agent or job.barged:
+                # a reply may be owed, also after the goodbye (the call can re-open): arm the filler
+                # watchdog. "ok bye" disarms it as soon as the transcript is in (~0.4 s).
                 self.pending_since = job.t_speech_end     # a short during-agent sound may be a backchannel
                 self.holds = 0
             self._enqueue(job)
@@ -392,6 +408,9 @@ class VoiceSession:
                 job.t_speech_start = self.last_turn["t_end"]     # forces the continuation merge below
             text = romanize(raw)        # STT sometimes mixes in Devanagari; downstream expects Roman Hinglish
             reopening = agent.closed
+            if text.strip():
+                # fillers follow the sentence just heard, by word majority, before the LLM has even run
+                self.filler_lang = dominant_language(raw, self.filler_lang or agent.lang)
             m = job.metrics = {"heard_raw": raw,"t_speech_end": round(job.t_speech_end, 3),
                                "endpoint_ms": round((job.t_detected - job.t_speech_end) * 1000),
                                "stt_ms": round(stt_ms), "stt": stt_used, "heard": text,
@@ -408,12 +427,14 @@ class VoiceSession:
                 m["handled_as"] = "echo"
                 self.log("echo_ignored", **m)
                 return
+            self._last_raw = raw
             if self.carry:                       # the rest of a turn the caller paused in
                 text, raw = f"{self.carry[0]} {text}", f"{self.carry[1]} {raw}"
                 m["heard"], m["heard_raw"] = text, raw
-                self.carry = None
-            elif not job.during_agent and self._unfinished(raw, text) and self._caller_continues():
+                self.carry, self.carry_audio = None, None
+            elif not job.during_agent and self._unfinished(text, job.audio) and self._caller_continues():
                 self.carry = (text, raw)
+                self.carry_audio = job.audio
                 self.log("turn_held", heard=text)
                 return
             if job.during_agent and not job.barged:
@@ -433,12 +454,15 @@ class VoiceSession:
                 if self.out:
                     self._barge_in("caller was still talking")
                 agent.restore(prev["state"])
-                text, raw = f"{prev['text']} {text}", f"{prev['raw']} {raw}"
+                # the stream sometimes re-sends the first half inside the second: don't say it twice
+                if not _starts_with(text, prev["text"]):
+                    text, raw = f"{prev['text']} {text}", f"{prev['raw']} {raw}"
                 m["heard"], m["heard_raw"], m["handled_as"] = text, raw, "continued"
             self.log("caller_said", **m)
             agent.t = self.clock()
             state = agent.snapshot()
             n_before = len(agent.log.agent_turns)
+            before = n_before        # a merge above may have undone (shortened) the log: speak what's new from here
             agent.hear(text, note="barge-in" if m["handled_as"] == "barge_in" else "", llm_text=raw)
             self.last_turn = {"state": state, "text": text, "raw": raw, "t_end": job.t_speech_end,
                               "turns": agent.log.agent_turns[n_before:]}
@@ -458,27 +482,36 @@ class VoiceSession:
         """How much of the agent's reply to `prev` the caller has heard (fillers excluded)."""
         return sum(self.played.get(id(t), 0) for t in prev["turns"]) * FRAME_S
 
-    def _unfinished(self, raw: str, text: str) -> bool:
-        """Has the caller stopped mid-thought? The turn-detector model on the raw transcript, plus the
-        trailing-word list ("…lekin", "…aur") which also covers what the model misses."""
+    def _unfinished(self, text: str, audio: np.ndarray) -> bool:
+        """Has the caller stopped mid-thought? Smart Turn on the turn's audio (how it sounds), plus the
+        trailing-word list ("…lekin", "…aur") on the transcript."""
         if looks_unfinished(text):
             return True
         if not self.turns.available:
             return False
-        history = [("assistant" if m["role"] == "agent" else "user", m["text"]) for m in self.agent._transcript()]
         try:
-            p = self.turns.probability(history, raw)
+            if self.turn_kind == "livekit":      # text model: the conversation + the raw (Devanagari) transcript
+                history = [("assistant" if m["role"] == "agent" else "user", m["text"]) for m in self.agent._transcript()]
+                p = self.turns.probability(history, self._last_raw or text)
+            elif audio is not None and len(audio):
+                p = self.turns.probability(audio)
+            else:
+                return False
         except Exception as e:
-            self.log("warning", warning=f"turn detector: {type(e).__name__}: {e}")
+            self.log("warning", warning=f"{self.turn_kind}: {type(e).__name__}: {e}")
             return False
-        self.log("turn_detector", p=round(p, 4), heard=raw)
+        self.log("turn_model", p=round(p, 4), heard=text)
         return p < self.turns.threshold
 
     def _caller_continues(self) -> bool:
-        """The caller trailed off ("main yah…"): wait up to unfinished_hold_s for them to go on.
+        """The caller trailed off ("main yah…"): wait up to unfinished_hold_s for them to go on, but never
+        so long that no filler has started max_wait_before_filler_s after they stopped (rule 6).
         The holding-line watchdog is held off meanwhile; if they don't continue we answer now."""
         since, self.pending_since = self.pending_since, None
-        deadline = time.monotonic() + self.unfinished_hold
+        budget = self.unfinished_hold
+        if since is not None:
+            budget = min(budget, since + self.cfg.get("max_wait_before_filler_s", 1.5) - self.clock())
+        deadline = time.monotonic() + max(0.0, budget)
         while time.monotonic() < deadline:
             if self.vad.in_speech or not self.jobs.empty():
                 return True
@@ -524,7 +557,7 @@ class VoiceSession:
     def _play_holding(self, key: str = "fillers_long") -> float:
         """Queue a pre-synthesised filler: a short acknowledgement first ("Hmm.", "Achha."), a longer hold
         if the wait goes on ("Bas ek pal."). Random, never the same as the last one. Returns its length (s)."""
-        lang = self.agent.lang
+        lang = self.filler_lang or self.agent.lang
         options = [o for o in self.holding_audio[(key, lang)] if o[0] != self.last_filler] or self.holding_audio[(key, lang)]
         text, audio = self.rng.choice(options)
         self.last_filler = text

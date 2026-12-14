@@ -232,6 +232,12 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
                 dead_air.append(ms(min(nxt, len(loud)) - end))
             continue
         latencies.append(ms(first - end))
+        # time to the real answer: first agent line after this turn that is not a filler
+        t_end = end * FRAME_S
+        says = [e["t"] for e in session.events if e["type"] == "agent_says" and e["t"] >= t_end - 0.05
+                and e["t"] < (nxt * FRAME_S if nxt < len(loud) else 1e9)]
+        if says:
+            p["answer_ms"] = round((says[0] - t_end) * 1000)
         reply_pushed = int(m.get("t_reply_pushed", first * FRAME_S) / FRAME_S)
         reply_end = _quiet_from(loud, max(first, reply_pushed), int(0.3 / FRAME_S)) or len(loud)
         run = best = 0
@@ -295,6 +301,7 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "expected": scn.expected,
         "max_dead_air_ms": max_dead_air,
         "turn_latencies_ms": latencies,
+        "answer_latencies_ms": [p["answer_ms"] for p in played if p.get("answer_ms") is not None],
         "nlu_ms": [s["nlu_ms"] for s in stages if s.get("nlu_ms") is not None],
         "nlu_sources": [t.nlu_source for t in log.agent_turns if t.nlu_source],
         "nlu_errors": log.nlu_errors,
@@ -315,6 +322,7 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "audio_errors": stt.errors[-5:] + tts.errors[-5:] + [e["warning"] for e in session.events if e["type"] == "warning"],
         "recording": str(runs_dir / f"{call_id}.wav"),
         "transcript": sorted(transcript, key=lambda e: e["t"]),
+        "events": session.events,          # the session's raw timeline, for debugging a call
     }
     (runs_dir / f"{call_id}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str),
                                               encoding="utf-8")

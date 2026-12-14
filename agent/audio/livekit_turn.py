@@ -1,6 +1,10 @@
-"""End-of-turn model: LiveKit's open multilingual turn detector (livekit/turn-detector, v0.4.1-intl), run
-locally with onnxruntime + tokenizers, no LiveKit runtime needed. Same model and input format as the
-LiveKit Agents plugin used in the startup runtime this project borrows settings from.
+"""End-of-turn model (optional, for comparison): LiveKit's multilingual turn detector (livekit/turn-detector, v0.4.1-intl), run
+locally with onnxruntime + tokenizers. Same model and input format as the LiveKit Agents plugin used in
+the startup runtime this project borrows settings from.
+
+LICENCE: the model is under the "LiveKit Model License", which only permits use together with the
+LiveKit Agents framework, not standalone as here. It is therefore OFF by default (audio.turn_model:
+smart_turn) and offered only as a selectable option to compare against Smart Turn in testing.
 
 Given the last few turns and the caller's words so far, it returns P(the caller has finished). We feed
 it the raw STT text: Deepgram writes Hindi in Devanagari, which the model handles far better than Roman
@@ -32,7 +36,7 @@ def _find_model_dir(configured: str | None) -> Path | None:
     return None
 
 
-class TurnDetector:
+class LiveKitTurn:
     def __init__(self, cfg: dict):
         self.threshold = cfg.get("threshold", 0.2)
         self.available = False
@@ -82,7 +86,7 @@ class TurnDetector:
 
 
 if __name__ == "__main__":
-    # One-time setup on a new machine:  python -m agent.audio.turn_detector
+    # One-time setup on a new machine:  python -m agent.audio.livekit_turn
     from huggingface_hub import hf_hub_download
     for f in ["tokenizer.json", "tokenizer_config.json", "languages.json", "config.json", "onnx/model_q8.onnx"]:
         path = hf_hub_download("livekit/turn-detector", f, revision="v0.4.1-intl")

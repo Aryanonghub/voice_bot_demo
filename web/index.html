@@ -25,6 +25,11 @@
   .row { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); }
   .agent { background: var(--agent); } .you { background: var(--you); } .system { background: var(--sys); font-size: 13px; color: var(--muted); }
   .meta { font-size: 12px; color: var(--muted); }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px;
+              background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+  .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .settings select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  .settings select:disabled { opacity: .6; }
   pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font-size: 13px; }
 </style>
 </head>
@@ -37,6 +42,13 @@
     <button id="hangup" class="danger" disabled>Hang up</button>
     <div id="meter" title="your microphone level"><div></div></div>
     <span id="status">idle</span>
+  </div>
+  <div class="settings" id="settings">
+    <label>End-of-turn detection<select id="opt-turn"></select></label>
+    <label>Voice detection (VAD)<select id="opt-vad"></select></label>
+    <label>LLM (understanding)<select id="opt-nlu"></select></label>
+    <label>Speech-to-text<select id="opt-stt"></select></label>
+    <label>Agent voice<select id="opt-tts"></select></label>
   </div>
   <div class="info" id="info">Use Chrome. The browser's echo cancellation removes the agent's voice from your microphone, so laptop speakers work and you can still interrupt.</div>
   <div id="log"></div>
@@ -83,6 +95,19 @@ registerProcessor('playback', Playback);`;
 
 const $ = id => document.getElementById(id);
 let ws, ctx, stream, capture, playback;
+const KEYS = ['turn', 'vad', 'nlu', 'stt', 'tts'];
+
+// Settings panel: choices come from the server; your last choice is remembered in this browser.
+fetch('/options').then(r => r.json()).then(({options, defaults}) => {
+  const saved = JSON.parse(localStorage.getItem('call-settings') || '{}');
+  for (const k of KEYS) {
+    const sel = $('opt-' + k);
+    for (const [value, label] of Object.entries(options[k])) sel.add(new Option(label, value));
+    sel.value = (saved[k] && options[k][saved[k]]) ? saved[k] : defaults[k];
+    sel.onchange = () => localStorage.setItem('call-settings', JSON.stringify(Object.fromEntries(KEYS.map(x => [x, $('opt-' + x).value]))));
+  }
+});
+const setSettingsEnabled = on => KEYS.forEach(k => $('opt-' + k).disabled = !on);
 
 function line(who, text, note, timing, t) {
   const d = document.createElement('div');
@@ -111,7 +136,9 @@ async function start() {
   ctx.createMediaStreamSource(stream).connect(capture);
   playback.connect(ctx.destination);
 
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  setSettingsEnabled(false);
+  const q = new URLSearchParams(Object.fromEntries(KEYS.map(k => [k, $('opt-' + k).value])));
+  ws = new WebSocket(`ws://${location.host}/ws?${q}`);
   ws.binaryType = 'arraybuffer';
   capture.port.onmessage = e => {
     const f = e.data;
@@ -125,7 +152,8 @@ async function start() {
     if (m.type === 'status') {
       $('status').textContent = m.text;
       if (m.text === 'on the call') { ws.ready = true; $('hangup').disabled = false;
-        $('info').textContent += ` STT: ${m.stt}. LLM: ${m.nlu}. TTS: ${m.tts}.`; }
+        const u = m.used;
+        $('info').textContent += ` In use: end of turn: ${u.turn} · VAD: ${u.vad} · LLM: ${u.nlu} · STT: ${u.stt} · voice: ${u.tts}.`; }
     } else if (m.type === 'line') line(m.who, m.text, m.note, m.timing, m.t);
     else if (m.type === 'outcome') {
       $('outcome').textContent = 'Outcome JSON (saved to ' + m.saved + ')\n\n' + JSON.stringify(m.outcome, null, 2);
@@ -140,6 +168,7 @@ function stop(msg) {
   if (stream) stream.getTracks().forEach(t => t.stop());
   setTimeout(() => ctx && ctx.close(), 800);
   $('status').textContent = msg; $('hangup').disabled = true; $('start').disabled = false;
+  setSettingsEnabled(true);
 }
 
 $('start').onclick = start;

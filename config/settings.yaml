@@ -49,16 +49,23 @@ audio:
     timeout_s: 4.0
     cache_dir: runs/tts_cache    # sentences are cached by (provider, voice, text): fixed template lines
                                  # are synthesised once; ones with amounts/dates mostly miss
-  # Voice + turn settings replicate the LiveKit Agents runtime of the startup project (Silero VAD
-  # 0.4 / 150 ms, LiveKit turn-detector model); webrtcvad + a word list are the fallback.
-  turn_detector:
-    threshold: 0.2               # P(finished) below this = caller paused mid-thought (LiveKit's own hi: 0.04)
-    model_dir: null              # default: ~/.cache/huggingface/hub/models--livekit--turn-detector (multilingual)
+  # VAD settings follow the startup project's LiveKit runtime (Silero 0.4 / 150 ms). End of turn: Pipecat's
+  # Smart Turn v3 (BSD-2, audio-based). LiveKit's turn-detector model was tried and removed: its licence
+  # allows use only inside LiveKit Agents. Fallback without a model: webrtcvad / longer silence + word list.
+  turn_model: smart_turn         # smart_turn | livekit | word_list   (also selectable in the web page)
+  smart_turn:
+    enabled: true
+    threshold: 0.5               # P(complete) below this = caller paused mid-thought (reference default)
+    model_path: null             # default: downloaded once from Hugging Face (8 MB)
+  livekit_turn:                  # comparison only: "LiveKit Model License" permits use inside LiveKit Agents only
+    threshold: 0.04              # P(finished) below this = paused mid-thought (LiveKit's calibrated Hindi value)
+    model_dir: null              # python -m agent.audio.livekit_turn downloads it
   vad:
     engine: silero               # silero | webrtc
     silero_activation: 0.4       # start of speech (startup runtime: activation_threshold 0.4)
     silero_deactivation: 0.25    # stay in speech above this (LiveKit default: activation - 0.15)
-    end_silence_ms_with_turn_detector: 400
+    end_silence_ms_with_turn_model: 550   # silence before asking Smart Turn (without a model: end_silence_ms)
+    end_silence_ms_livekit: 400           # with the LiveKit model (as in the startup runtime)
     aggressiveness: 2            # webrtcvad 0-3 (fallback engine)
     min_dbfs: -50                # and louder than this (live mic: echo residue ~-65, speech ~-30 dBFS)
     min_speech_ms: 150           # speech this long starts an utterance (startup runtime: 150)
@@ -72,6 +79,7 @@ audio:
   close_grace_s: 5.0            # after the goodbye, keep listening this long before hanging up
   echo_max_dbfs: -40            # echo guard: louder than this (90th pct frame) is a person, not leaked audio
   unfinished_hold_s: 0.8
+  max_wait_before_filler_s: 1.5  # however long we wait for an unfinished caller, a filler starts by then
   continuation_s: 1.5            # caller speaks again this soon after finishing, and has heard less than
   continuation_heard_s: 1.5      #   this much of the reply → they weren't done: merge both halves        # transcript trails off ("main yah…"): wait this much more for the rest
   max_barge_in_stop_ms: 700      # harness check: agent must go quiet within this after caller starts

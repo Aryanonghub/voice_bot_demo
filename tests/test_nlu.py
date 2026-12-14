@@ -120,3 +120,17 @@ def test_off_topic_guardrail_rules():
     assert u("What is 2 into 2?", "identity").intent == "off_topic"
     assert u("Accha ye batao, aaj cricket match ka score kya hai?").intent == "off_topic"   # "aaj" is not a promise
     assert u("Kal tak payment kar dunga, abhi match dekh raha hoon").intent != "off_topic"
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Can you speak in English? I don't know hindi.", "en"),
+    ("main kal pay kar dunga isko.", "hinglish"),             # more Hindi words → Hindi fillers
+    ("I will pay kal tak", "en"),                              # more English words → English fillers
+    ("Last 4 digits are chaar hazaar aath sau ikkis.", "en"),  # number words don't count
+    ("मैं परसों तक पूरा भर दूंगा", "hi"),
+    ("Okay so my salary aayegi next week tab de dunga", "hinglish"),   # Hindi grammar, English nouns
+    ("My salary comes next week, I will pay then", "en"),
+])
+def test_filler_language_by_majority(text, expected):
+    from agent.nlu.language import dominant_language
+    assert dominant_language(text, "hinglish") == expected

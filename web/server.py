@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 import datetime as dt
 import json
 import sys
@@ -34,6 +35,46 @@ from agent.config import load_config  # noqa: E402
 from agent.pipeline import make_nlu, new_call  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+
+# What the page's settings panel can choose, per call.
+OPTIONS = {
+    "turn": {"smart_turn": "Smart Turn v3 (Pipecat, audio model)",
+             "livekit": "LiveKit turn detector (text model, testing only)",
+             "word_list": "Word list only (no model)"},
+    "vad": {"silero": "Silero VAD", "webrtc": "webrtcvad"},
+    "nlu": {"chain": "Chain: Groq → Gemini", "groq": "Groq gpt-oss-20b only", "gemini": "Gemini Flash-Lite only",
+            "rules": "Rules only (offline, no LLM)"},
+    "stt": {"deepgram": "Deepgram nova-3 streaming", "groq": "Groq Whisper", "mlx": "mlx-whisper (offline)"},
+    "tts": {"edge": "edge-tts neural voices", "say": "macOS say (offline)"},
+}
+
+
+def _cached(app, kind: str, name: str, build):
+    """STT/TTS/LLM clients are built once per choice and reused across calls."""
+    key = (kind, name)
+    if key not in app["cache"]:
+        app["cache"][key] = build()
+    return app["cache"][key]
+
+
+def _call_settings(app, query) -> tuple:
+    """Per-call config from the page's choices (falls back to config/settings.yaml)."""
+    cfg = app["cfg"]
+    a = copy.deepcopy(cfg.settings["audio"])
+    pick = {k: (query.get(k) if query.get(k) in OPTIONS[k] else None) for k in OPTIONS}
+    if pick["turn"]:
+        a["turn_model"] = pick["turn"]
+    if pick["vad"]:
+        a["vad"]["engine"] = pick["vad"]
+    nlu_name = pick["nlu"] or app["default_nlu"]
+    stt_name = pick["stt"] or a["stt"]["provider"]
+    tts_name = pick["tts"] or a["tts"]["provider"]
+    nlu = _cached(app, "nlu", nlu_name, lambda: make_nlu(cfg, nlu_name))
+    stt = _cached(app, "stt", stt_name, lambda: STT(a["stt"], stt_name))
+    tts = _cached(app, "tts", tts_name, lambda: TTS(a["tts"], tts_name))
+    chosen = {"turn": a.get("turn_model", "smart_turn"),
+              "vad": a["vad"]["engine"], "nlu": nlu_name, "stt": stt_name, "tts": tts_name}
+    return a, nlu, stt, tts, chosen
 
 
 def event_line(e: dict) -> dict | None:
@@ -67,16 +108,19 @@ async def ws_call(request: web.Request) -> web.WebSocketResponse:
     app = request.app
     ws = web.WebSocketResponse(max_msg_size=0)
     await ws.prepare(request)
-    cfg, stt, tts = app["cfg"], app["stt"], app["tts"]
-    call_id = f"live-web-{cfg.customer.call_date.isoformat()}T{dt.datetime.now().strftime('%H-%M-%S')}"
-    agent = new_call(cfg, call_id, nlu=app["nlu"])
-    session = VoiceSession(agent, stt, tts, cfg.settings["audio"], cfg.settings["timing"])
+    cfg = app["cfg"]
     loop = asyncio.get_running_loop()
     await ws.send_json({"type": "status", "text": "preparing…"})
+    audio_cfg, nlu, stt, tts, chosen = await loop.run_in_executor(None, _call_settings, app, request.query)
+    call_id = f"live-web-{cfg.customer.call_date.isoformat()}T{dt.datetime.now().strftime('%H-%M-%S')}"
+    agent = new_call(cfg, call_id, nlu=nlu)
+    session = VoiceSession(agent, stt, tts, audio_cfg, cfg.settings["timing"])
     await loop.run_in_executor(None, session.prepare)
     session.start()
-    await ws.send_json({"type": "status", "text": "on the call", "stt": stt.label, "tts": tts.label,
-                        "nlu": app["nlu_label"]})
+    used = {"turn": session.turns.label if session.turns.available else f"word list only, {session.vad.end_silence * 20} ms silence ({session.turns.error})",
+            "vad": "Silero VAD" if session.vad.engine == "silero" else "webrtcvad",
+            "nlu": OPTIONS["nlu"][chosen["nlu"]], "stt": stt.label, "tts": tts.label}
+    await ws.send_json({"type": "status", "text": "on the call", "used": used})
 
     rec_in: list[np.ndarray] = []
     rec_out: list[np.ndarray] = []
@@ -124,7 +168,7 @@ async def ws_call(request: web.Request) -> web.WebSocketResponse:
         outcome = agent.end_call()
         runs = Path(app["runs_dir"])
         runs.mkdir(parents=True, exist_ok=True)
-        (runs / f"{call_id}.json").write_text(json.dumps({"outcome": outcome, "events": session.events}, indent=2,
+        (runs / f"{call_id}.json").write_text(json.dumps({"outcome": outcome, "settings": chosen, "events": session.events}, indent=2,
                                                          ensure_ascii=False, default=str), encoding="utf-8")
         if rec_in and rec_out:
             k = min(len(rec_in), len(rec_out))
@@ -141,6 +185,14 @@ async def index(_request: web.Request) -> web.FileResponse:
     return web.FileResponse(HERE / "index.html")
 
 
+async def options(request: web.Request) -> web.Response:
+    a = request.app["cfg"].settings["audio"]
+    defaults = {"turn": a.get("turn_model", "smart_turn"),
+                "vad": a["vad"]["engine"], "nlu": request.app["default_nlu"],
+                "stt": a["stt"]["provider"], "tts": a["tts"]["provider"]}
+    return web.json_response({"options": OPTIONS, "defaults": defaults})
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--nlu", choices=["chain", "groq", "gemini", "anthropic", "rules"])
@@ -155,16 +207,18 @@ def main() -> None:
     a = cfg.settings["audio"]
     app = web.Application()
     app["cfg"] = cfg
-    app["stt"], app["tts"] = STT(a["stt"], args.stt), TTS(a["tts"], args.tts)
+    app["cache"] = {}
+    if args.stt:
+        a["stt"]["provider"] = args.stt
+    if args.tts:
+        a["tts"]["provider"] = args.tts
     provider = args.nlu or cfg.settings["nlu"]["provider"]
-    app["nlu"] = make_nlu(cfg, provider)
-    n = cfg.settings["nlu"]
-    app["nlu_label"] = {"gemini": n["gemini_model"], "anthropic": n["model"], "groq": n.get("groq_model"),
-                        "chain": f"{n.get('groq_model')} (Groq) → {n['gemini_model']}"}.get(provider, "rules (offline)")
+    app["default_nlu"] = provider
     app["runs_dir"] = args.runs_dir
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_call)
-    print(f"STT: {app['stt'].label}\nTTS: {app['tts'].label}\nLLM: {app['nlu_label']}")
+    app.router.add_get("/options", options)
+    print("Settings are chosen per call in the page (defaults from config/settings.yaml).")
     print(f"Open http://localhost:{args.port} in Chrome (localhost is allowed to use the microphone).")
     web.run_app(app, host="127.0.0.1", port=args.port, print=None)
 
