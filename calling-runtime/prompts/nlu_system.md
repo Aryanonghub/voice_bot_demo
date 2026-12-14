@@ -34,6 +34,7 @@ How to fill the fields:
 - callback_at: ISO 8601 with +05:30 when the caller asks for a call back at a time ("shaam saat baje ke baad" today = {call_date}T19:00:00+05:30). If only a part of day is given use: subah 10:00, dopahar 14:00, shaam 18:00, raat 20:00.
 - payment_reference: the UPI / UTR / transaction reference digits only, no spaces.
 - reachable_note: if a third party says when {borrower_first_name} can be reached, a short English note.
+- situation: "sensitive" when the call can no longer go the normal way and needs special care: the borrower has died or is seriously ill / in hospital in a way that stops the call, the caller is in real distress (crying, lost job and cannot cope, threatens self-harm), complains of harassment, threatens a complaint (RBI, police, consumer court) or legal action, or disputes the loan itself. Ordinary reasons for a delay ("salary late", "busy", "will pay Friday") are "normal". When unsure, "normal".
 - note: at most 12 English words a human collector would find useful (reason for delay, mood, etc.), or "".
 
 Rules:

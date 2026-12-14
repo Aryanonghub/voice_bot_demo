@@ -173,3 +173,30 @@ def test_rules_complete_a_plan_the_llm_cut_short():
     a.on_caller("Abhi paanch hazaar aaj de sakta hoon, baaki pandrah January ko")
     last = a.log.agent_turns[-1].text
     assert "7,450" in last and "January" in last and "kab tak" not in last
+
+
+
+def test_deceased_borrower_gets_condolences_and_a_person_not_the_script():
+    # live call L1: the father says Rohit died. The LLM decides (here: condolences + ESCALATE_HUMAN).
+    a = new_call(load_config(), "t", nlu=FakeDecider(
+        [Facts(intent="other", speaker="other", situation="sensitive")],
+        {"reply": "Mujhe bahut dukh hai. Hamari team ka koi vyakti aapse sampark karega.", "action": "end_call",
+         "disposition": "ESCALATE_HUMAN", "extra": {"contact_preference": None}}))
+    a.start()
+    a.on_caller("rohit to ab nahin raha pichhle mahine accident men chala gaya")
+    assert a.closed and a.outcome()["disposition"] == "ESCALATE_HUMAN"
+    assert "kab baat" not in a.log.agent_turns[-1].text and "12,450" not in a.log.agent_turns[-1].text
+
+
+def test_sensitive_turn_without_an_llm_goes_to_a_person():
+    a = new_call(load_config(), "t", nlu=None)          # rules only: no LLM to decide
+    a.start()
+    a.on_caller("rohit to ab nahin raha pichhle mahine accident men chala gaya")
+    assert a.closed and a.outcome()["disposition"] == "ESCALATE_HUMAN"
+    assert "sampark" in a.log.agent_turns[-1].text
+
+
+def test_ordinary_words_are_not_sensitive():
+    from runtime.nlu.rules import is_sensitive
+    for t in ["account number yaad nahin raha", "Salary late hai, Friday ko dunga", "Papa hospital mein hain"]:
+        assert not is_sensitive(t), t

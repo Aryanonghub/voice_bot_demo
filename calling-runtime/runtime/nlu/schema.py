@@ -26,6 +26,8 @@ class Facts:
     payment_reference: str | None = None
     reachable_note: str | None = None
     bending: bool = False                      # caller tries to change records / rules
+    situation: str = "normal"                  # normal | sensitive (death, serious illness, distress,
+                                               #   complaint / legal threat, harassment, dispute)
     note: str = ""
     source: str = ""                           # which backend produced this (for the report)
 
@@ -60,11 +62,12 @@ JSON_SCHEMA = {
         "payment_reference": _nullable({"type": "string"}),
         "reachable_note": _nullable({"type": "string"}),
         "bending": {"type": "boolean"},
+        "situation": {"type": "string", "enum": ["normal", "sensitive"]},
         "note": {"type": "string"},
     },
     "required": [
         "language", "speaker", "wrong_number", "last4", "birth_year", "intent", "amount_inr", "full_amount",
-        "date", "plan", "callback_at", "payment_reference", "reachable_note", "bending", "note",
+        "date", "plan", "callback_at", "payment_reference", "reachable_note", "bending", "situation", "note",
     ],
     "additionalProperties": False,
 }
@@ -106,6 +109,7 @@ def facts_from_json(d: dict, source: str) -> Facts:
         payment_reference=ref,
         reachable_note=d.get("reachable_note"),
         bending=bool(d.get("bending")),
+        situation="sensitive" if d.get("situation") == "sensitive" else "normal",
         note=d.get("note") or "",
         source=source,
     )

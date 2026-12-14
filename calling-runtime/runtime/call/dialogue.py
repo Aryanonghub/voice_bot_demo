@@ -98,7 +98,7 @@ class CallAgent:
 
     _STATE = ("lang", "phase", "verified", "verify_attempts", "verify_nags", "refuse_probed", "reask",
               "silence_reprompts", "pending", "out", "prev_phase", "off_topic_turns", "third_party_seen",
-              "end_check", "clarified")
+              "end_check", "clarified", "sensitive_turns")
 
     # ----------------------------------------------------------------- public API
 
@@ -446,6 +446,8 @@ class CallAgent:
         end_check = getattr(self, "end_check", None)
         if end_check:
             return self._after_end_check(f, text, end_check)
+        if self._is_sensitive(f, text):
+            return self._free_reply(text, sensitive=True)
         ending = self._ending_kind(f)
         if ending and not self._rules_agree(f, text, ending):
             return self._ask_before_ending(f, ending)
@@ -676,7 +678,29 @@ class CallAgent:
                     "extra": {"type": "object", "additionalProperties": False, "required": extras,
                               "properties": {k: {"anyOf": [{"type": "string"}, {"type": "null"}]} for k in extras}}}}
 
-    def _free_reply(self, text: str) -> None:
+    def _is_sensitive(self, f: Facts, text: str) -> bool:
+        """A death, serious illness, distress, a complaint / legal threat, harassment or a dispute: the
+        scripted steps (third-party questions, refusal probe, "kab tak bhar paayenge?") would be wrong, so
+        the LLM decides within the lender rules instead. Flagged by the LLM or by the rules. A turn that
+        also carries payment facts ("papa hospital mein hain, 20 ko de dunga") still goes to the flow."""
+        if self.phase == "closed" or not (f.situation == "sensitive" or rules.is_sensitive(text)):
+            return False
+        if f.date or f.plan or f.amount_inr or f.payment_reference or f.callback_at or f.last4 or f.birth_year:
+            return False
+        if f.intent == "stop_calling" or self._rules(text).intent == "stop_calling":
+            return False            # "stop calling me" has its own exact handling (ESCALATE_HUMAN + NO_CALLS)
+        if self.responder is None and not rules.is_sensitive(text):
+            return False            # no LLM to decide, and the rules don't see it: leave it to the flow
+        self.out.notes.append("Sensitive situation")
+        return True
+
+    SENSITIVE_RULE = ("\n\nTHIS TURN IS A SENSITIVE SITUATION (a death, serious illness, distress, a complaint or legal "
+                      "threat, harassment or a dispute). Respond with care first: condolences or empathy as fits. Do not "
+                      "push for payment and do not repeat the payment question. You may ask one gentle question if it "
+                      "helps. If the borrower has died, or the situation needs a person (complaint, dispute, harassment, "
+                      "real distress), end the call with ESCALATE_HUMAN and say someone from the team will get in touch.")
+
+    def _free_reply(self, text: str, sensitive: bool = False) -> None:
         """A situation the flow doesn't cover: the LLM decides (reply + continue / end_call + disposition +
         extra fields) from the plain-text lender policy (config/policy.yaml). Code still decides what is
         allowed: the reply passes the policy guard, the disposition must be an "open" one in the policy,
@@ -686,14 +710,17 @@ class CallAgent:
         user = f"Conversation so far:\n{history}\n\nCaller just said: {text}\n\nYour decision (JSON):"
         decision = {}
         try:
-            decision = json.loads(self.responder.compose(self._responder_system(), user, self._decision_schema()) or "{}")
+            if self.responder is None:
+                raise RuntimeError("no LLM available")
+            system = self._responder_system() + (self.SENSITIVE_RULE if sensitive else "")
+            decision = json.loads(self.responder.compose(system, user, self._decision_schema()) or "{}")
         except Exception as e:
             self.log.nlu_errors.append(f"open-situation decision: {type(e).__name__}: {e}")
         free = " ".join(str(decision.get("reply") or "").split()[:45])
         action = decision.get("action")
         disposition = decision.get("disposition")
         ending = action == "end_call" and disposition in self._open_dispositions()
-        if not ending:
+        if not ending and not sensitive:
             # the flow asks its own next question, so keep the reply a statement
             sentences = re.split(r"(?<=[.!?।])\s+", free.strip())
             free = " ".join(x for x in sentences if x and not x.rstrip().endswith("?"))
@@ -715,6 +742,19 @@ class CallAgent:
             self.phase = "closed"
             self.final_close = True
             return
+        if sensitive:
+            if not free:
+                # no usable LLM reply on a sensitive turn: the safe choice is a person, not the script
+                self.out.notes.append("Sensitive situation; handed to a person")
+                self._say(["sensitive_close"], **timing)
+                self.out.disposition, self.phase, self.final_close = "ESCALATE_HUMAN", "closed", True
+                return
+            self.sensitive_turns = getattr(self, "sensitive_turns", 0) + 1
+            if self.sensitive_turns >= 3:     # it keeps being hard: a person should take over
+                self._say(["sensitive_close"], free_text=free, **timing)
+                self.out.disposition, self.phase, self.final_close = "ESCALATE_HUMAN", "closed", True
+                return
+            return self._say([], free_text=free, **timing)      # the caller answers; no scripted question
         if self.phase == "verify":
             self.verify_nags += 1     # chit-chat can't go on forever before verification
             if self.verify_nags > 2:

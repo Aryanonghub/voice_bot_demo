@@ -33,6 +33,23 @@ P_SELF_NOT_ROHIT = (r"\bmain (unka|unki|unke|rohit (ka|ki|ke)|rohit ji (ka|ki|ke
                     r"i'?m (his|rohit'?s)\b|i am (his|rohit'?s|not rohit)|this is (his|rohit'?s) (wife|brother|son|father|mother|sister)")
 
 
+# Situations that need care, not the script: death, serious illness, distress, complaints / legal threats,
+# harassment. Narrow on purpose (the LLM's "situation" field covers the subtle cases).
+P_SENSITIVE = (
+    # a person has died: "<someone> (to ab) nahi raha / guzar gaye" (not "yaad nahi raha")
+    r"\b(rohit|woh|wo|vo|vah|beta|bhai|bhaiya|pati|papa|husband|son)\b(\s+(ji|to|ab|toh))*\s+(nahi|nahin)\s+(raha|rahe)\b|"
+    r"\b(guzar gaye|guzar gaya|guzar gayi|mar gaye|mar gaya|expired|passed away|died|death|maut|icu|suicide|jaan de)\b|"
+    r"accident (mein|men|me|main) (chal|mar|guzar)|"
+    # complaints, legal threats, harassment
+    r"harass|pareshan kar (rahe|rahi)|\brbi\b.{0,20}complain|complain.{0,20}\brbi\b|"
+    r"complaint (karunga|karungi|kar dunga|kar dungi|file)|\bpolice\b|consumer court|\blawyer\b|\bvakeel\b|\bwakil\b|"
+    r"गुज़र गए|नहीं रहे|मर गए")
+
+
+def is_sensitive(text: str) -> bool:
+    return bool(re.search(P_SENSITIVE, text.lower()))
+
+
 def says_not_rohit(text: str) -> bool:
     return bool(re.search(P_SELF_NOT_ROHIT, text.lower()))
 

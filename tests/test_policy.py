@@ -4,7 +4,7 @@ from runtime.call.policy import violates
 
 PRE_VERIFICATION_KEYS = ["opening", "ask_for_borrower", "verify_ask", "verify_retry", "verify_failed_close",
                          "verify_needed", "third_party_ask", "third_party_close", "handover_ack", "off_topic_pre", "off_topic_close", "ai_disclosure",
-                         "confirm_end_human", "confirm_end_callback", "confirm_end_wrong_number", "continue_after_no", "stop_calling_close", "confirm_end_stop_calling", "wrong_number_close", "reprompt",
+                         "confirm_end_human", "confirm_end_callback", "confirm_end_wrong_number", "continue_after_no", "stop_calling_close", "confirm_end_stop_calling", "sensitive_close", "wrong_number_close", "reprompt",
                          "no_response_close", "holding", "not_understood", "ignore_instruction", "human_close",
                          "callback_ask_time"]
 
