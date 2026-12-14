@@ -33,11 +33,14 @@ Rule 6 (dead air): a watchdog on the line clock plays a pre-synthesised holding 
 is queued holding_after_s after the caller stopped speaking, whatever is slow (STT, NLU or TTS).
 The dialogue's own NLU deadline (3 s → rules fallback) still bounds the wait for the real reply.
 Rule 7 (silence): 5 s with nobody talking and nothing pending → silence_timeout().
+After the goodbye the line stays open for close_grace_s: "ok bye" / "thank you" is ignored; anything
+else re-opens the call as a continuation of the caller's last turn ("…ek minute, Saturday kar do").
 """
 from __future__ import annotations
 
 import concurrent.futures as cf
 import queue
+import random
 import re
 import threading
 import time
@@ -50,8 +53,9 @@ from ..dialogue import AgentTurn, CallAgent
 from ..nlu.romanize import romanize
 from .pcm import FRAME_S, dbfs, frames, silence
 from .stt import STT
-from .turn_taking import _TOKEN, _fold, classify_partial, is_backchannel, looks_unfinished
+from .turn_taking import _TOKEN, _fold, classify_partial, is_backchannel, is_goodbye, looks_unfinished
 from .tts import TTS
+from .turn_detector import TurnDetector
 from .vad import Endpointer
 
 _SENTENCE = re.compile(r"(?<=[.?!।])\s+")
@@ -80,6 +84,12 @@ class VoiceSession:
         self._t0 = time.monotonic()
         self.clock = clock or (lambda: time.monotonic() - self._t0)
         self.vad = Endpointer(audio_cfg["vad"])
+        # End of turn: LiveKit's turn-detector model decides "finished?" on the transcript, so the silence
+        # wait can be short (as in the LiveKit runtime: VAD silence + a small grace). Without the model,
+        # a longer silence and a word list ("main yah…", "lekin…") do that job.
+        self.turns = TurnDetector(audio_cfg.get("turn_detector", {}))
+        if self.turns.available:
+            self.vad.end_silence = max(1, int(audio_cfg["vad"].get("end_silence_ms_with_turn_detector", 400) / 1000 / FRAME_S))
         self.barge_in_ms = audio_cfg.get("barge_in_after_ms", 300)
         self.check_timeout = audio_cfg.get("barge_in_check_timeout_s", 0.4)
         self._checker = cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="barge-check")
@@ -98,6 +108,8 @@ class VoiceSession:
         self.continuation_heard_s = audio_cfg.get("continuation_heard_s", 1.5)
         self.last_turn: dict | None = None          # the last caller turn handled: state before it, text, timing
         self.utt_start = 0.0
+        self.close_grace = audio_cfg.get("close_grace_s", 5.0)
+        self.after_close_quiet = 0.0
         self.utt_mark = 0.0
         self._tts_pool = cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="tts")
         self.reprompt_after = timing_cfg["reprompt_after_silence_s"]
@@ -119,7 +131,9 @@ class VoiceSession:
         self.utt_barged = False
         self.ended = False
 
-        self.holding_audio: dict[str, np.ndarray] = {}
+        self.holding_audio: dict[tuple[str, str], list[tuple[str, np.ndarray]]] = {}
+        self.rng = random.Random(agent.out.call_id)   # varied fillers, reproducible per call
+        self.last_filler = ""
         self.holding_after = audio_cfg.get("holding_after_s", 1.3)
         self.pending_since: float | None = None   # caller speech end we still owe a reply to
         self.holds = 0                            # filler lines played for the current wait
@@ -139,9 +153,14 @@ class VoiceSession:
         except Exception as e:
             self.log("warning", warning=f"STT stream unavailable, using one-shot STT: {e}")
             self.stream = None
+        replies = self.agent.cfg.replies
+        jobs = {}
         for lang in ("hinglish", "en", "hi"):
-            for key in ("ack", "holding"):
-                self.holding_audio[(key, lang)], _, _ = self.tts.synth(self.agent._fill(key, lang), lang)
+            for key, fallback in (("fillers_short", "ack"), ("fillers_long", "holding")):
+                for text in replies[lang].get(key) or [replies[lang][fallback]]:
+                    jobs[(key, lang, text)] = self._tts_pool.submit(self.tts.synth, text, lang)
+        for (key, lang, text), fut in jobs.items():
+            self.holding_audio.setdefault((key, lang), []).append((text, fut.result()[0]))
         self.tts.chars = 0   # don't bill set-up synthesis to the call
 
     def start(self) -> None:
@@ -168,7 +187,8 @@ class VoiceSession:
 
     @property
     def done(self) -> bool:
-        return self.agent.closed and self.idle
+        """Closed, said goodbye, and the caller has stayed quiet for close_grace_s since."""
+        return self.agent.closed and self.idle and self.after_close_quiet >= self.close_grace
 
     def log(self, kind: str, **kw) -> None:
         self.events.append({"t": round(self.clock(), 3), "type": kind, **kw})
@@ -220,8 +240,12 @@ class VoiceSession:
         # rather than a gap; the dialogue's NLU deadline (3 s → fallback) bounds how many.
         if self.pending_since is not None and not self.out and \
                 self.clock() - self.pending_since >= self.holding_after:
-            self.pending_since = self.clock() + self._play_holding("ack" if self.holds == 0 else "holding")
+            self.pending_since = self.clock() + self._play_holding("fillers_short" if self.holds == 0 else "fillers_long")
             self.holds += 1
+        if self.agent.closed and self.idle:
+            self.after_close_quiet += FRAME_S
+        else:
+            self.after_close_quiet = 0.0
         # Rule 7: count silence only while nothing is pending on either side.
         if self.idle and not self.agent.closed:
             self.quiet_s += FRAME_S
@@ -349,18 +373,25 @@ class VoiceSession:
             agent.t = self.clock()
             agent.silence_timeout()
         else:
-            if agent.closed:
-                # The call is over. But if the caller talked over the closing line, they didn't hear it
-                # (e.g. "a person will call you back"): say it again, once, now they've finished.
-                last = next((t for t in reversed(agent.log.agent_turns) if t.kind == "reply"), None)
-                if last is not None and last.interrupted and not getattr(last, "repeated", False):
-                    last.repeated = True
-                    self.log("closing_repeated", agent_turn=last.index)
-                    self._speak(last, job)
-                self.pending_since = None       # no other reply (or filler) is owed
-                return
             raw, stt_ms, stt_used = self._transcribe(job)
+            if agent.closed:
+                text = romanize(raw)
+                last = next((t for t in reversed(agent.log.agent_turns) if t.kind == "reply"), None)
+                if not text.strip() or is_goodbye(text) or self.last_turn is None:
+                    # "ok bye", "thank you": the call is over. If they talked over the goodbye
+                    # (e.g. "a person will call you back"), say it again once.
+                    if last is not None and last.interrupted and not getattr(last, "repeated", False):
+                        last.repeated = True
+                        self.log("closing_repeated", agent_turn=last.index)
+                        self._speak(last, job)
+                    self.log("after_close_ignored", heard=text)
+                    self.pending_since = None
+                    return
+                # Something real after the goodbye: re-open, as a continuation of their last turn.
+                self.log("call_reopened", heard=text)
+                job.t_speech_start = self.last_turn["t_end"]     # forces the continuation merge below
             text = romanize(raw)        # STT sometimes mixes in Devanagari; downstream expects Roman Hinglish
+            reopening = agent.closed
             m = job.metrics = {"heard_raw": raw,"t_speech_end": round(job.t_speech_end, 3),
                                "endpoint_ms": round((job.t_detected - job.t_speech_end) * 1000),
                                "stt_ms": round(stt_ms), "stt": stt_used, "heard": text,
@@ -381,7 +412,7 @@ class VoiceSession:
                 text, raw = f"{self.carry[0]} {text}", f"{self.carry[1]} {raw}"
                 m["heard"], m["heard_raw"] = text, raw
                 self.carry = None
-            elif not job.during_agent and looks_unfinished(text) and self._caller_continues():
+            elif not job.during_agent and self._unfinished(raw, text) and self._caller_continues():
                 self.carry = (text, raw)
                 self.log("turn_held", heard=text)
                 return
@@ -396,8 +427,8 @@ class VoiceSession:
                 self.pending_since = job.t_speech_end
             m["handled_as"] = "barge_in" if (job.during_agent or job.barged) else "turn"
             prev = self.last_turn
-            if prev and job.t_speech_start - prev["t_end"] <= self.continuation_s \
-                    and self._reply_heard_s(prev) < self.continuation_heard_s:
+            if prev and (reopening or (job.t_speech_start - prev["t_end"] <= self.continuation_s
+                                       and self._reply_heard_s(prev) < self.continuation_heard_s)):
                 # They hadn't finished: undo the first half and take both halves as one turn.
                 if self.out:
                     self._barge_in("caller was still talking")
@@ -426,6 +457,22 @@ class VoiceSession:
     def _reply_heard_s(self, prev: dict) -> float:
         """How much of the agent's reply to `prev` the caller has heard (fillers excluded)."""
         return sum(self.played.get(id(t), 0) for t in prev["turns"]) * FRAME_S
+
+    def _unfinished(self, raw: str, text: str) -> bool:
+        """Has the caller stopped mid-thought? The turn-detector model on the raw transcript, plus the
+        trailing-word list ("…lekin", "…aur") which also covers what the model misses."""
+        if looks_unfinished(text):
+            return True
+        if not self.turns.available:
+            return False
+        history = [("assistant" if m["role"] == "agent" else "user", m["text"]) for m in self.agent._transcript()]
+        try:
+            p = self.turns.probability(history, raw)
+        except Exception as e:
+            self.log("warning", warning=f"turn detector: {type(e).__name__}: {e}")
+            return False
+        self.log("turn_detector", p=round(p, 4), heard=raw)
+        return p < self.turns.threshold
 
     def _caller_continues(self) -> bool:
         """The caller trailed off ("main yah…"): wait up to unfinished_hold_s for them to go on.
@@ -474,12 +521,14 @@ class VoiceSession:
                 if i == 0:
                     self.log("agent_says", agent_turn=turn.index, text=turn.text, lang=turn.lang)
 
-    def _play_holding(self, key: str = "holding") -> float:
-        """Queue a pre-synthesised filler: a short "Ji." first, "Ek second, please." if the wait goes on.
-        Returns its length in seconds."""
+    def _play_holding(self, key: str = "fillers_long") -> float:
+        """Queue a pre-synthesised filler: a short acknowledgement first ("Hmm.", "Achha."), a longer hold
+        if the wait goes on ("Bas ek pal."). Random, never the same as the last one. Returns its length (s)."""
         lang = self.agent.lang
-        fs = frames(self.holding_audio[(key, lang)])
-        text = self.agent._fill(key, lang)
+        options = [o for o in self.holding_audio[(key, lang)] if o[0] != self.last_filler] or self.holding_audio[(key, lang)]
+        text, audio = self.rng.choice(options)
+        self.last_filler = text
+        fs = frames(audio)
         with self.lock:
             self.out.extend((f, None) for f in fs)
         self._remember(text)

@@ -10,6 +10,7 @@ A voice agent that calls a borrower about an overdue EMI in Hindi, English or Hi
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env     # GEMINI_API_KEY (free tier), DEEPGRAM_API_KEY (signup credit); TTS needs none
+python -m agent.audio.turn_detector              # one-time: LiveKit's multilingual turn-detector model
 
 python run_eval.py scenarios/                    # text mode, all scenarios (~5 min: paced for Gemini's 15 req/min)
 python run_eval.py scenarios/ --mode both        # + audio mode (real time, ~1 min per scenario)

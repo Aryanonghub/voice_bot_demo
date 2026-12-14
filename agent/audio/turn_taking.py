@@ -45,3 +45,14 @@ def classify_partial(text: str) -> str:
     if not words or (len(words) == 1 and len(words[0]) <= 3):
         return "unsure"
     return "interrupt"
+
+
+_GOODBYE = {_fold(w) for w in """ok okay bye byee goodbye thank thanks thankyou you dhanyavaad dhanyawad shukriya
+theek thik hai haan ji acha achha chalo namaste alvida tc take care sure fine have good day aapka bhi din shubh ho
+""".split()}
+
+
+def is_goodbye(text: str) -> bool:
+    """Only pleasantries ("ok bye", "thank you", "aapka bhi din shubh ho"): nothing to act on."""
+    words = [_fold(w) for w in _TOKEN.findall(text.lower())]
+    return bool(words) and all(w in _GOODBYE or w in _WORDS for w in words)

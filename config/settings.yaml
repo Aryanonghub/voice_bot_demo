@@ -49,10 +49,19 @@ audio:
     timeout_s: 4.0
     cache_dir: runs/tts_cache    # sentences are cached by (provider, voice, text): fixed template lines
                                  # are synthesised once; ones with amounts/dates mostly miss
+  # Voice + turn settings replicate the LiveKit Agents runtime of the startup project (Silero VAD
+  # 0.4 / 150 ms, LiveKit turn-detector model); webrtcvad + a word list are the fallback.
+  turn_detector:
+    threshold: 0.2               # P(finished) below this = caller paused mid-thought (LiveKit's own hi: 0.04)
+    model_dir: null              # default: ~/.cache/huggingface/hub/models--livekit--turn-detector (multilingual)
   vad:
-    aggressiveness: 2            # webrtcvad 0-3
+    engine: silero               # silero | webrtc
+    silero_activation: 0.4       # start of speech (startup runtime: activation_threshold 0.4)
+    silero_deactivation: 0.25    # stay in speech above this (LiveKit default: activation - 0.15)
+    end_silence_ms_with_turn_detector: 400
+    aggressiveness: 2            # webrtcvad 0-3 (fallback engine)
     min_dbfs: -50                # and louder than this (live mic: echo residue ~-65, speech ~-30 dBFS)
-    min_speech_ms: 120           # speech this long starts an utterance
+    min_speech_ms: 150           # speech this long starts an utterance (startup runtime: 150)
     end_silence_ms: 700          # silence this long ends it (end-of-speech detection). 500 cut callers off
                                  # mid-thought ("main yah… chaubis tak") in live tests
     preroll_ms: 200
@@ -60,6 +69,7 @@ audio:
   barge_in_after_ms: 300         # continuous caller speech this long while the agent talks → pause and
   barge_in_check_timeout_s: 0.6  #   transcribe it: backchannel words only = resume, else stop.
                                  #   No STT answer within the timeout → stop.
+  close_grace_s: 5.0            # after the goodbye, keep listening this long before hanging up
   echo_max_dbfs: -40            # echo guard: louder than this (90th pct frame) is a person, not leaked audio
   unfinished_hold_s: 0.8
   continuation_s: 1.5            # caller speaks again this soon after finishing, and has heard less than

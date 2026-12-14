@@ -1,0 +1,13 @@
+id: X17_change_after_goodbye
+description: Caller confirms, agent says goodbye, then caller changes the date within the 5 s grace; call re-opens (audio mode)
+caller_turns:
+  - say: "Haan, Rohit bol raha hoon"
+  - say: "4821"
+  - say: "Friday tak kar dunga"
+  - say: "Haan sahi hai"
+  - say: "Ek minute, Friday nahi, Saturday kar do"
+  - say: "Haan, Saturday sahi hai"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_date: 2026-12-19

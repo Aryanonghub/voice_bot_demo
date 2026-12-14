@@ -111,3 +111,12 @@ def test_verification_from_spoken_number_words():
     f = understand("mera janm varsh unnis sau ikyaanve hai", dt.date(2026, 12, 15), tz, 12450, "hinglish", "verification")
     assert f.birth_year == 1991
     assert digits_in(romanize("चार शून्य सात एक दो तीन आठ नौ पांच छह एक दो")) == "407123895612"
+
+
+def test_off_topic_guardrail_rules():
+    from agent.nlu.rules import understand
+    tz = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    u = lambda t, e="plan": understand(t, dt.date(2026, 12, 15), tz, 12450, "hinglish", e)
+    assert u("What is 2 into 2?", "identity").intent == "off_topic"
+    assert u("Accha ye batao, aaj cricket match ka score kya hai?").intent == "off_topic"   # "aaj" is not a promise
+    assert u("Kal tak payment kar dunga, abhi match dekh raha hoon").intent != "off_topic"

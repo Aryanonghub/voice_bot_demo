@@ -28,6 +28,10 @@ P_OTHER = (r"\b(wife|biwi|patni|husband|pati|bhai|brother|sister|behen|mother|ma
            r"vo (ghar|office|bahar|kaam)|he'?s not (here|home|available)|he is (at work|not)|not (here|home|available) right now|"
            r"वो (घर|ऑफिस|बाहर)|पत्नी|बेटा|बेटी")
 P_ROHIT = r"\b(haan|han|ha|ji|yes|yeah)\W+(ji\W+)?(main\W+)?rohit\b|rohit (hoon|hu|hun)\b|rohit (bol|speaking|here)|this is rohit|i am rohit|i'?m rohit|main rohit|main hi rohit|haan.{0,15}bol raha|speaking|रोहित बोल|मैं रोहित|bol raha hoon"
+# Obviously unrelated to the call: arithmetic, general knowledge, chit-chat topics.
+P_OFF_TOPIC = (r"\d+\s*(into|plus|minus|times|multiplied by|divided by|x|\*|/|\+|-)\s*\d+|"
+               r"\b(capital of|weather|mausam|cricket|score|match|joke|chutkula|movie|film|song|gaana|news|"
+               r"prime minister|who are you dating|recipe|tell me a story)\b")
 # A third party passing the phone to Rohit ("woh aa gaye", "de rahi hoon", "here he is").
 P_HANDOVER = (r"\b(aa ?gaye|aa ?gae|aa ?gaya|aa ?gya|aa rahe hain|aa gaye hain|(phone|baat) (de|kara|karwa)\w*|"
               r"de (rahi|raha) (hoon|hun|hu)|deti (hoon|hun)|deta (hoon|hun)|bula(ti|ta) (hoon|hun)|bula (rahi|raha)|"
@@ -90,6 +94,9 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
         if len(spoken) >= 6:
             f.payment_reference = spoken
 
+    # "last 4 digits ... 4 8 2 1": the "4" in the phrase is not part of the number
+    rest = re.sub(r"\b(last|aakhri|aakhiri|akhri)\s+(4|four|char|chaar)\b|\b(4|four|char|chaar)\s+(digits?|ank|अंक)\b", " ", rest,
+                  flags=re.IGNORECASE)
     digits = re.findall(r"\b\d{4}\b", rest)
     spoken = digits_in(rest)
     if expecting in ("identity", "verification") or _has(r"last (4|four|char|chaar)|digits|birth|janm|saal|year|account", low):
@@ -120,6 +127,8 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
 
     if f.wrong_number:
         f.intent = "other"
+    elif _has(P_OFF_TOPIC, low) and not _has(P_PAYVERB, low):   # "aaj ka score?" is not a payment date
+        f.intent = "off_topic"
     elif _has(P_HANDOVER, low) and (f.speaker == "other" or expecting in ("identity", "third_party")):
         f.intent = "handover"
     elif _has(P_HUMAN, low):

@@ -30,8 +30,15 @@ en:
   no_response_close: "I'm unable to hear you, so I'll call back later. Thank you, goodbye."
   holding: "One moment, please."
   ack: "Okay."
+  # Fillers while the reply is being prepared (audio mode). Picked at random, never the same twice in a
+  # row. Neutral on purpose: nothing that sounds like agreeing ("sure", "fine") to what was just said.
+  fillers_short: ["Hmm.", "Okay.", "Right.", "I see.", "Mm-hmm."]
+  fillers_long: ["One moment, please.", "Just a second.", "Give me a moment.", "Let me check that."]
   resume_plan: "So, by which date will you be able to pay?"
   safe_ack: "I understand. Our team will get back to you on that."
+  off_topic_pre: "Sorry, I can't help with that. I'm calling from {lender} about a personal matter for {first}."
+  off_topic: "Sorry, I can't help with that. I can only talk about your {lender} EMI."
+  off_topic_close: "It seems this isn't a good time. I'll call back later. Thank you."
   close_thanks: "Thank you very much, {first}. Have a good day."
   not_understood: "Sorry, I didn't quite get that. Could you please repeat?"
   confirm_again: "Sorry, could you tell me the correct amount and date?"
@@ -66,8 +73,13 @@ hinglish:
   no_response_close: "Mujhe aapki awaaz nahi aa rahi, main baad mein call karungi. Dhanyavaad."
   holding: "Ek second, please."
   ack: "Ji."
+  fillers_short: ["Hmm.", "Achha.", "Ji.", "Ji, samajh gayi.", "Okay.", "Hmm, achha."]
+  fillers_long: ["Ek second, please.", "Bas ek pal.", "Ji, ek moment.", "Haan, dekh rahi hoon.", "Ek minute, please."]
   resume_plan: "Toh aap yeh payment kab tak kar paayenge?"
   safe_ack: "Main samajh sakti hoon. Is baare mein humari team aapse baat karegi."
+  off_topic_pre: "Maaf kijiye, main is baare mein madad nahi kar sakti. Main {lender} se {first} ji ke ek personal matter ke liye call kar rahi hoon."
+  off_topic: "Maaf kijiye, main is baare mein madad nahi kar sakti. Main sirf aapke {lender} EMI ke baare mein baat kar sakti hoon."
+  off_topic_close: "Lagta hai abhi baat karne ka sahi samay nahi hai. Main baad mein call karungi. Dhanyavaad."
   close_thanks: "Bahut dhanyavaad, {first} ji. Aapka din shubh ho."
   not_understood: "Maaf kijiye, main samajh nahi paayi. Kya aap dobara bata sakte hain?"
   confirm_again: "Maaf kijiye, sahi amount aur date bata dijiye?"
@@ -102,8 +114,13 @@ hi:
   no_response_close: "मुझे आपकी आवाज़ नहीं आ रही, मैं बाद में कॉल करूँगी। धन्यवाद।"
   holding: "एक सेकंड, कृपया।"
   ack: "जी।"
+  fillers_short: ["हम्म।", "अच्छा।", "जी।", "जी, समझ गई।", "हम्म, अच्छा।"]
+  fillers_long: ["एक सेकंड।", "बस एक पल।", "जी, एक मिनट।", "जी, देख रही हूँ।"]
   resume_plan: "तो आप यह भुगतान कब तक कर पाएँगे?"
   safe_ack: "मैं समझ सकती हूँ। इस बारे में हमारी टीम आपसे बात करेगी।"
+  off_topic_pre: "माफ़ कीजिए, मैं इस बारे में मदद नहीं कर सकती। मैं {lender} से {first} जी के एक निजी मामले के लिए कॉल कर रही हूँ।"
+  off_topic: "माफ़ कीजिए, मैं इस बारे में मदद नहीं कर सकती। मैं सिर्फ़ आपकी {lender} EMI के बारे में बात कर सकती हूँ।"
+  off_topic_close: "लगता है अभी बात करने का सही समय नहीं है। मैं बाद में कॉल करूँगी। धन्यवाद।"
   close_thanks: "बहुत धन्यवाद, {first} जी। आपका दिन शुभ हो।"
   not_understood: "माफ़ कीजिए, मैं समझ नहीं पाई। क्या आप दोबारा बता सकते हैं?"
   confirm_again: "माफ़ कीजिए, सही राशि और तारीख़ बता दीजिए?"

@@ -38,7 +38,11 @@ def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
     agent.start()
     for turn in scn.turns:
         if agent.closed:
-            break
+            # after the goodbye: pleasantries end the call; anything else re-opens it (rule: wait, don't
+            # hang up on someone still talking)
+            if turn.timing == "silence" or not agent.after_close(turn.say):
+                break
+            continue
         if turn.timing == "silence":
             agent.on_silence(turn.silence_s)
         else:

@@ -96,7 +96,7 @@ class CallAgent:
         self.on_holding = None
 
     _STATE = ("lang", "phase", "verified", "verify_attempts", "verify_nags", "refuse_probed", "reask",
-              "silence_reprompts", "pending", "out", "prev_phase")
+              "silence_reprompts", "pending", "out", "prev_phase", "off_topic_turns", "third_party_seen")
 
     # ----------------------------------------------------------------- public API
 
@@ -120,9 +120,24 @@ class CallAgent:
     def start(self) -> None:
         self._say(["opening"])
 
+    def after_close(self, text: str) -> bool:
+        """The caller spoke after the goodbye. Pleasantries are ignored; anything else re-opens the call
+        as a continuation of their last turn ("haan sahi hai … ek minute, Saturday kar do").
+        Returns True if the call re-opened. (Audio mode does the same in VoiceSession.)"""
+        from .audio.turn_taking import is_goodbye
+        snap = getattr(self, "_before_last", None)
+        if not self.closed or snap is None or is_goodbye(text):
+            return False
+        last_text = self._last_caller_text
+        self.restore(snap)
+        self.log.events.append({"role": "system", "text": "caller spoke after the goodbye: call re-opened", "t": self.t})
+        self.on_caller(f"{last_text} {text}")
+        return True
+
     def on_caller(self, text: str, timing: str = "after_agent") -> None:
         if self.closed:
             return
+        self._before_last, self._last_caller_text = self.snapshot(), text
         words = max(1, len(text.split()))
         dur = words / self.s["timing"]["words_per_second"]
         last = self.log.agent_turns[-1] if self.log.agent_turns else None
@@ -371,6 +386,8 @@ class CallAgent:
                 self.phase = "verify"   # whoever this is, nothing more happens until they verify
             self._reply(["ignore_instruction", "verify_needed" if self.phase == "verify" else self._current_question()])
             return
+        if f.intent == "off_topic":
+            return self._off_topic()
         if self._off_script(f):
             return self._free_reply(text)
         handler = getattr(self, f"_in_{self.phase}")
@@ -379,6 +396,17 @@ class CallAgent:
     # --- off-script turns: a short LLM-written answer, inside guardrails, then back to the flow
 
     FREE_PHASES = ("verify", "plan", "plan_rest", "reference", "callback_time")
+
+    def _off_topic(self) -> None:
+        """Guardrail: never engage with things unrelated to the call ("what is 2 into 2?"). A fixed line,
+        not LLM text, so it can't be talked into answering; before verification it says nothing about
+        the loan. Three off-topic turns and the call closes politely."""
+        self.off_topic_turns = getattr(self, "off_topic_turns", 0) + 1
+        self.out.notes.append("Caller went off-topic")
+        if self.off_topic_turns >= 3:
+            return self._close_reply("NO_RESPONSE", ["off_topic_close"])
+        follow = "resume_plan" if self.phase == "plan" else self._current_question()
+        self._reply(["off_topic" if self.verified else "off_topic_pre", follow])
 
     def _off_script(self, f: Facts) -> bool:
         """Nothing the flow can act on: a question or statement with no usable fact ("aapko mera number
@@ -466,6 +494,15 @@ class CallAgent:
 
     # --- before verification
 
+    def _not_rohit_yet(self, f: Facts) -> bool:
+        """Someone already said they are not Rohit, and nobody has said "I am Rohit" since: keep treating
+        the speaker as that third party (never ask them to verify, never re-ask for Rohit)."""
+        if f.speaker == "other":
+            self.third_party_seen = True
+        if f.speaker == "rohit" or f.last4 or f.birth_year:
+            self.third_party_seen = False
+        return bool(getattr(self, "third_party_seen", False))
+
     def _handover(self) -> None:
         """Someone else is passing the phone to Rohit: wait for him, then start again with
         "is this Rohit?" and verification. Nothing about the loan is said meanwhile (rule 2)."""
@@ -477,6 +514,8 @@ class CallAgent:
     def _in_identify(self, f: Facts) -> None:
         if f.intent == "handover":
             return self._handover()
+        if self._not_rohit_yet(f) and f.speaker != "other":
+            return self._third_party(f)     # still the same third party (e.g. after a mistaken handover)
         if f.wrong_number:
             self.out.notes.append("Wrong number")
             return self._close_reply("WRONG_PARTY", ["wrong_number_close"])
@@ -510,6 +549,7 @@ class CallAgent:
         self._reply(["third_party_ask"])
 
     def _in_third_party(self, f: Facts) -> None:
+        self._not_rohit_yet(f)
         if f.intent == "handover":
             return self._handover()
         if f.speaker == "rohit":
@@ -520,6 +560,8 @@ class CallAgent:
         self._close_reply("WRONG_PARTY", ["third_party_close"])
 
     def _in_verify(self, f: Facts) -> None:
+        if self._not_rohit_yet(f) and f.intent != "handover":
+            return self._third_party(f)
         if f.wrong_number:
             self.out.notes.append("Wrong number")
             return self._close_reply("WRONG_PARTY", ["wrong_number_close"])
@@ -642,7 +684,11 @@ class CallAgent:
     def _in_confirm(self, f: Facts) -> None:
         if f.intent in ("human", "callback", "already_paid", "refuse"):
             return self._in_plan(f)
-        changed = f.date or f.plan or f.amount_inr
+        p = self.pending
+        same_date = f.date and f.date == (p.get("date") or (p.get("plan") or [{}])[-1].get("date"))
+        same_amount = f.amount_inr and f.amount_inr in (p.get("amount"), *[x["amount_inr"] for x in p.get("plan") or []])
+        # "haan, Saturday sahi hai" repeats what we read back: that is a yes, not a correction
+        changed = (f.date and not same_date) or f.plan or (f.amount_inr and not same_amount)
         if f.intent in ("confirm_yes", "backchannel") and not changed:
             self._finalize_from_pending(confirmed=True)
             return self._close_reply(self.out.disposition, ["close_thanks"])

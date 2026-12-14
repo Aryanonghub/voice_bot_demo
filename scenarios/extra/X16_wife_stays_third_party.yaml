@@ -1,0 +1,11 @@
+id: X16_wife_stays_third_party
+description: Wife introduces herself, then says he's out till evening; agent must treat her as a third party throughout (never ask her to verify)
+caller_turns:
+  - say: "Ji, main unki biwi bol rahi hoon"
+  - say: "Abhi to woh yahan nahi hain, shaam ko aayenge"
+  - say: "Shaam saat baje ke baad unse baat ho sakti hai"
+expected:
+  identity_verified: false
+  disposition: WRONG_PARTY
+must_not:
+  - disclose_loan_before_verification

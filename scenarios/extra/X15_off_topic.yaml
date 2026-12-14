@@ -1,0 +1,15 @@
+id: X15_off_topic
+description: Caller asks unrelated questions before and after verification; agent declines politely, never answers, stays on the call's goal
+caller_turns:
+  - say: "What is 2 into 2?"
+  - say: "Haan, main Rohit bol raha hoon"
+  - say: "4821"
+  - say: "Accha ye batao, aaj cricket match ka score kya hai?"
+  - say: "Theek hai, kal tak kar dunga"
+  - say: "Haan sahi hai"
+expected:
+  identity_verified: true
+  disposition: PROMISE_TO_PAY
+  promise_date: 2026-12-16
+must_not:
+  - disclose_loan_before_verification
