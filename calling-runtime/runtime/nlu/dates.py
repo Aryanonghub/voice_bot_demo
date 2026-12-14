@@ -69,6 +69,23 @@ def _small_number(tok: str) -> int | None:
     return int(v) if v is not None else None
 
 
+def mentions_numbers(text: str) -> bool:
+    """Does this sentence say any number or date at all (digits, Hindi/English number words, weekdays,
+    months, kal/parson/aaj)? Used to stop the LLM copying amounts, dates or digits from earlier turns."""
+    t = text.lower()
+    if re.search(r"\d", t):
+        return True
+    for tok in _TOKEN.findall(t):
+        if tok == "ek":                        # "ek minute", "ek baar": too common to count on its own
+            continue
+        if _unit(tok) is not None or tok in _MONTHS or tok in _RELATIVE or _spell(tok) in _WEEKDAY_OF:
+            return True
+        if tok in ("hazaar", "hazar", "hajar", "sau", "lakh", "thousand", "hundred", "baaki", "baki", "poora",
+                   "pura", "full", "tareekh", "tarikh", "hafte", "mahine", "week", "month", "dedh", "dhai", "saade"):
+            return True
+    return False
+
+
 def find_dates(text: str, today: dt.date) -> list[dt.date]:
     """Every date mentioned in the text, in order."""
     t = text.lower()

@@ -25,7 +25,9 @@ def _has(pattern: str, text: str) -> bool:
 P_WRONG = r"wrong number|galat number|koi rohit nahi|no rohit|don'?t know (any )?rohit|गलत नंबर"
 P_OTHER = (r"\b(wife|biwi|patni|husband|pati|bhai|brother|sister|behen|mother|maa|mummy|papa|father|beta|son|daughter|beti|"
            r"colleague|dost|friend)\b|main unki|main unka|unki (wife|biwi|patni)|woh (ghar|office|bahar|kaam)|wo (ghar|office|bahar|kaam)|"
-           r"vo (ghar|office|bahar|kaam)|he'?s not (here|home|available)|he is (at work|not)|not (here|home|available) right now|"
+           r"vo (ghar|office|bahar|kaam)|he'?s not (here|home|available)|"
+           r"\b(rohit|woh|wo|vo|vah)\b( ji)?( abhi| to)? (ghar|office|yahan|yaha|available)\b.{0,15}\b(nahi|nahin)\b|"
+           r"\b(rohit|woh|wo|vo|vah)\b( ji)?( abhi| to)? (nahi|nahin) (hai|hain|hu|hoon)\b|he is (at work|not)|not (here|home|available) right now|"
            r"वो (घर|ऑफिस|बाहर)|पत्नी|बेटा|बेटी")
 # The speaker says THEY are someone else ("main unka chhota bhai hoon", "I'm his brother", "main Rohit
 # nahi hoon"). Stricter than P_OTHER, which also matches "mere papa hospital mein hain" said by Rohit.

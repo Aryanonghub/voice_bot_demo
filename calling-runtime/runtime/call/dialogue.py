@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from runtime.call import speech_format as fmt
 from runtime.config import Config
 from runtime.nlu import rules
+from runtime.nlu.dates import mentions_numbers
 from runtime.nlu.language import detect_language
 from runtime.nlu.schema import Facts
 from runtime.call.outcome import Outcome, from_policy
@@ -338,21 +339,42 @@ class CallAgent:
         # Payment plans: small LLMs drop later instalments ("…, baaki pandrah January ko" -> one entry).
         # If the rules read more instalments from the same sentence and the first ones agree, use theirs.
         lp, rp = list(f.plan or []), list(r.plan or [])
-        if len(rp) > len(lp) and all(a == b for a, b in zip(lp, rp)):
+        if lp and len(rp) == len(lp) and [x["date"] for x in lp] == [x["date"] for x in rp] and lp != rp:
+            f.plan = rp                       # same dates, amounts differ ("saade chhe hazaar" = 6,500): rules win
+            fixed.append("plan amounts (rules)")
+        elif len(rp) > len(lp) and all(a == b for a, b in zip(lp, rp)):
             f.plan = rp
             if f.intent not in ("partial",) and f.intent in ("other", "promise_full", "provide_info"):
                 f.intent = "partial"
             fixed.append(f"plan {len(lp)}->{len(rp)} instalments (rules)")
+        future = r.callback_at or r.date or re.search(r"\b(kal|parson|shaam|subah|dopahar|raat|baad|later|tomorrow|"
+                                                      r"evening|aayega|aayenge|aaenge|aega|will come)\b", text.lower())
+        if f.intent == "handover" and r.intent != "handover" and (r.speaker == "other" or future):
+            f.intent, f.speaker = "other", "other"   # "Rohit abhi ghar par nahi hai" is not "here he is"
+            fixed.append("handover -> third party (rules)")
         if r.wrong_number and not f.wrong_number:
             f.wrong_number = True
             fixed.append("wrong_number (rules)")
-        # Identity is security: the LLM sees the whole conversation and can copy digits from an earlier
-        # turn (a birth year that just failed to match). Verification values count only if the rules
-        # find the same number in THIS sentence.
+        # The LLM sees the whole conversation and copies values from earlier turns: a birth year that just
+        # failed to match (a verification bypass), or an amount / plan on a bare "haan sahi hai". A value
+        # counts only if THIS sentence says some number or date. (If it does and the rules couldn't parse
+        # it, e.g. unusual Hindi number words, the LLM's reading stands; if both read it, rules win above.)
+        # Identity is security, so stricter: the digits / year themselves must be readable in this sentence.
+        from runtime.nlu.hindi_numbers import digits_in, parse_amounts
+        said = digits_in(text) + " " + " ".join(str(a) for a in parse_amounts(text))
         for field in ("last4", "birth_year"):
-            if getattr(f, field, None) is not None and getattr(r, field, None) is None:
-                fixed.append(f"{field} {getattr(f, field)} dropped (not in this sentence)")
+            v = getattr(f, field, None)
+            if v is not None and getattr(r, field, None) is None and str(v)[-4:] not in said:
+                fixed.append(f"{field} {v} dropped (not said in this sentence)")
                 setattr(f, field, None)
+        if not mentions_numbers(text):
+            for field in ("last4", "birth_year", "date", "amount_inr", "payment_reference"):
+                if getattr(f, field, None) is not None:
+                    fixed.append(f"{field} {getattr(f, field)} dropped (no number in this sentence)")
+                    setattr(f, field, None)
+            if f.plan:
+                fixed.append("plan dropped (no number in this sentence)")
+                f.plan = []
         if fixed:
             self.log.nlu_errors.append(f"turn {self.turn_no + 1}: LLM numbers corrected by rules: {', '.join(fixed)}")
         return f
@@ -951,6 +973,10 @@ class CallAgent:
 
     def _in_plan_rest(self, f: Facts) -> None:
         if f.intent in ("human", "callback", "already_paid", "refuse"):
+            return self._in_plan(f)
+        if f.full_amount or (f.intent == "promise_full" and (f.amount_inr or 0) >= self.c.emi_amount_inr):
+            # "nahi, galat bola, poora 12,450 Friday tak": a correction to the full amount replaces the plan
+            self.pending = {}
             return self._in_plan(f)
         plan = list(self.pending.get("plan") or [])
         if f.plan and (not plan or f.plan[0]["date"] != plan[0]["date"]):
