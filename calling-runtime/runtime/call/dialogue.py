@@ -335,6 +335,14 @@ class CallAgent:
             if mine is not None and theirs is not None and mine != theirs:
                 setattr(f, field, mine)
                 fixed.append(f"{field} {theirs}->{mine}")
+        # Payment plans: small LLMs drop later instalments ("…, baaki pandrah January ko" -> one entry).
+        # If the rules read more instalments from the same sentence and the first ones agree, use theirs.
+        lp, rp = list(f.plan or []), list(r.plan or [])
+        if len(rp) > len(lp) and all(a == b for a, b in zip(lp, rp)):
+            f.plan = rp
+            if f.intent not in ("partial",) and f.intent in ("other", "promise_full", "provide_info"):
+                f.intent = "partial"
+            fixed.append(f"plan {len(lp)}->{len(rp)} instalments (rules)")
         if r.wrong_number and not f.wrong_number:
             f.wrong_number = True
             fixed.append("wrong_number (rules)")

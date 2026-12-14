@@ -161,3 +161,15 @@ def test_rohit_talking_about_his_father_stays_verified():
     a.on_caller("4821")
     a.on_caller("Mere papa hospital mein hain, isliye late ho gaya")
     assert a.verified
+
+
+
+def test_rules_complete_a_plan_the_llm_cut_short():
+    # gpt-5.4-nano returned only the first instalment for this line (P5, official run)
+    import datetime as dt
+    a = _call([Facts(intent="partial", speaker="rohit", amount_inr=5000,
+                     plan=[{"amount_inr": 5000, "date": dt.date(2026, 12, 15)}])])
+    a.verified, a.phase = True, "plan"
+    a.on_caller("Abhi paanch hazaar aaj de sakta hoon, baaki pandrah January ko")
+    last = a.log.agent_turns[-1].text
+    assert "7,450" in last and "January" in last and "kab tak" not in last
