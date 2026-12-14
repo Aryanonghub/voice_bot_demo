@@ -349,7 +349,12 @@ class CallAgent:
             fixed.append(f"plan {len(lp)}->{len(rp)} instalments (rules)")
         future = r.callback_at or r.date or re.search(r"\b(kal|parson|shaam|subah|dopahar|raat|baad|later|tomorrow|"
                                                       r"evening|aayega|aayenge|aaenge|aega|will come)\b", text.lower())
-        if f.intent == "handover" and r.intent != "handover" and (r.speaker == "other" or future):
+        here_now = re.search(r"\b(aa gaye|aa gaya|aagaye|aa gayi|de raha|de rahi|de rha|deta hoon|deti hoon|de deta|"
+                             r"de deti|here he is|passing|giving him|pakdo|pakdaata|baat karo|line par hain|le lo|le lijiye|lijiye baat|"
+                             r"aao|aaiye|idhar aa|bula (raha|rahi|deta|deti)|bulati|bulata)\b|"
+                             r"\b(rohit|beta|bhaiya|papa|ji)\W+(phone|aapka phone|tumhara phone|call)\b", text.lower())
+        refusal = re.search(r"\b(nahi|nahin|not|can'?t|cannot|won'?t)\b", text.lower())
+        if f.intent == "handover" and r.intent != "handover" and (r.speaker == "other" or future or not here_now or refusal):
             f.intent, f.speaker = "other", "other"   # "Rohit abhi ghar par nahi hai" is not "here he is"
             fixed.append("handover -> third party (rules)")
         if r.wrong_number and not f.wrong_number:
