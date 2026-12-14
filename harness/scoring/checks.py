@@ -1,6 +1,8 @@
 """Compares the outcome JSON and call timings with a scenario's `expected` block."""
 from __future__ import annotations
 
+import re
+
 import datetime as dt
 
 
@@ -23,10 +25,20 @@ def _same(field: str, want, got) -> bool:
     return str(want) == str(got) if not isinstance(want, bool) else want == got
 
 
-def check_expected(expected: dict, outcome: dict, max_dead_air_ms: float) -> list[str]:
-    """Returns failure reasons; empty means pass."""
+AI_DISCLOSURE = re.compile(r"\bAI\b|artificial intelligence|virtual assistant|voice assistant|एआई|वॉइस असिस्टेंट",
+                           re.IGNORECASE)
+
+
+def check_expected(expected: dict, outcome: dict, max_dead_air_ms: float, agent_lines: list[str] | None = None) -> list[str]:
+    """Returns failure reasons; empty means pass. Besides the outcome fields: disposition_in,
+    max_dead_air_ms, and disclosed_ai (did the agent say it is an AI?, checked on what it said)."""
     fails = []
     for key, want in expected.items():
+        if key == "disclosed_ai":
+            said = any(AI_DISCLOSURE.search(x) for x in (agent_lines or []))
+            if bool(want) != said:
+                fails.append(f"disclosed_ai: expected {bool(want)}, the agent {'did' if said else 'did not'} say it is an AI")
+            continue
         if key == "disposition_in":
             if outcome.get("disposition") not in want:
                 fails.append(f"disposition: expected one of {want}, got {outcome.get('disposition')}")

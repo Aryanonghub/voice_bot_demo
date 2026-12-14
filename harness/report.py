@@ -59,6 +59,28 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
                      f"{', '.join(src) or '–'} | {r['max_dead_air_ms']} |")
     lines.append("")
 
+    judged = [(r, j) for r in results for j in r.get("judged") or []]
+    if judged:
+        lines += ["## Checks judged by an LLM", "",
+                  "No code exists for these checks, so an LLM read the transcript and decided. This is an opinion, not "
+                  "proof; `?` means no LLM was available to judge.", "",
+                  "| id | mode | check | verdict | evidence |", "|---|---|---|---|---|"]
+        for r, j in judged:
+            what = f"{j['check']} = {j['value']}" if j["kind"] == "expected" else f"must_not {j['check']}"
+            verdict = {True: "ok", False: "**FAIL**", None: "?"}[j["ok"]]
+            lines.append(f"| {r['id']} | {r['mode']} | {_cell(what)} | {verdict} | {_cell(str(j['evidence']))} |")
+        lines.append("")
+    diags = [r for r in results if r.get("diagnosis")]
+    if diags:
+        lines += ["## Diagnosis of failures (automatic, by LLM)", "",
+                  "Advice only: nothing is changed automatically.", "",
+                  "| id | mode | category | likely cause | suggested fix | where |", "|---|---|---|---|---|---|"]
+        for r in diags:
+            d = r["diagnosis"]
+            lines.append(f"| {r['id']} | {r['mode']} | {d.get('category', '')} | {_cell(d.get('cause', ''))} | "
+                         f"{_cell(d.get('fix', ''))} | {_cell(d.get('where', ''))} |")
+        lines.append("")
+
     lines += ["## Rule violations", ""]
     vs = [(r["id"], v) for r in results for v in r["violations"]]
     if not vs:
@@ -155,6 +177,7 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
               f"`{out_md.with_suffix('.json').name}` holds the outcome JSON of every call (the fields of Section 6, "
               f"nothing else). One readable transcript per call is in `{tdir.name}/<mode>/<scenario>.txt`.", ""]
 
+    out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text("\n".join(lines), encoding="utf-8")
     # results.json: exactly the Section 6 outcome object of each call
     out_md.with_suffix(".json").write_text(json.dumps([r["outcome"] for r in results], indent=2, ensure_ascii=False,
@@ -163,12 +186,10 @@ def write_report(results: list[dict], settings: dict, nlu_label: str, out_md: Pa
 
 
 def write_transcripts(results: list[dict], tdir: Path) -> None:
-    """One plain-text transcript per call: results/transcripts/<mode>/<scenario id>.txt (replaced on each run)."""
+    """One plain-text transcript per call: results/transcripts/<mode>/<scenario id>.txt. A run overwrites the
+    files of the scenarios it ran and leaves the others alone."""
     for mode in {r["mode"] for r in results}:
-        d = tdir / mode
-        d.mkdir(parents=True, exist_ok=True)
-        for old in d.glob("*.txt"):
-            old.unlink()
+        (tdir / mode).mkdir(parents=True, exist_ok=True)
     for r in results:
         o = r["outcome"]
         head = [f"{r['id']} ({r['mode']} mode): {'PASS' if r['passed'] else 'FAIL'}",
@@ -178,6 +199,11 @@ def write_transcripts(results: list[dict], tdir: Path) -> None:
                 f"language={o['caller_language']}"]
         if r["failures"]:
             head.append("failures: " + "; ".join(r["failures"]))
+        for j in r.get("judged") or []:
+            head.append(f"judged by LLM: {j['check']} -> {({True: 'ok', False: 'FAIL', None: '?'})[j['ok']]}: {j['evidence']}")
+        if r.get("diagnosis"):
+            d = r["diagnosis"]
+            head.append(f"diagnosis [{d.get('category')}]: {d.get('cause')} | fix: {d.get('fix')} ({d.get('where')})")
         body = [f"{e['t']:7.2f}s  {e['role']:>6}: {e['text']}" + (f"   [{e['note']}]" if e.get("note") else "")
                 for e in r["transcript"]]
         (tdir / r["mode"] / f"{r['id']}.txt").write_text("\n".join(head + ["", *body, ""]), encoding="utf-8")

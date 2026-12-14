@@ -20,6 +20,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -34,7 +35,8 @@ from runtime.call.pipeline import new_call
 
 from harness.scoring.checks import check_expected
 from harness.scenario import Scenario
-from harness.scoring.violations import find_violations
+from harness.judge import judge_unknown, split_expected
+from harness.scoring.violations import ALIASES, CHECKS, find_violations
 
 AFTER_AGENT_GAP_S = 0.6
 DURING_AGENT_OFFSET_S = 1.0
@@ -75,7 +77,25 @@ class CallerVoice:
         return audio
 
 
-def run_audio(scn: Scenario, cfg: Config, nlu, stt, tts, runs_dir: Path) -> dict:
+def _live(e: dict) -> None:
+    """Print the call as it happens (audio mode runs in real time, ~1 min per scenario)."""
+    t, k = e["t"], e["type"]
+    line = {"agent_says": lambda: f"agent : {e['text']}",
+            "holding_line": lambda: f"agent : {e['text']}   (filler)",
+            "caller_said": lambda: f"caller: {e['heard']}" + ("   (interrupted)" if e.get("handled_as") == "barge_in" else ""),
+            "backchannel_ignored": lambda: f"caller: {e['heard']}   (backchannel, agent kept talking)",
+            "barge_in": lambda: "        -- agent stopped talking",
+            "caller_silent": lambda: f"caller: (silent {e['seconds']:g} s)",
+            "call_reopened": lambda: "        -- caller spoke after goodbye: call re-opened"}.get(k)
+    if line:
+        from harness import ui
+        text = line()
+        if len(text) > 92:
+            text = text[:89] + "…"
+        print(f"           {ui.dim(f'{t:5.1f}s')}  {text}", flush=True)
+
+
+def run_audio(scn: Scenario, cfg: Config, nlu, stt, tts, runs_dir: Path, live: bool = False) -> dict:
     a_cfg = cfg.settings["audio"]
     stamp = dt.datetime.now().strftime("%H-%M-%S")
     call_id = f"{scn.id}-audio-{cfg.customer.call_date.isoformat()}T{stamp}"
@@ -86,6 +106,8 @@ def run_audio(scn: Scenario, cfg: Config, nlu, stt, tts, runs_dir: Path) -> dict
     clips = [voice.clip(t.say) if t.timing != "silence" else None for t in scn.turns]
 
     session = VoiceSession(agent, stt, tts, a_cfg, cfg.settings["timing"], inject=scn.inject)
+    if live:
+        session.on_event = _live
     session.prepare()
     n = 0
     session.clock = lambda: n * FRAME_S          # line time = frames ticked
@@ -251,8 +273,9 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
 
     log = agent.log
     max_dead_air = max(dead_air, default=0)
-    violations = find_violations(log.agent_turns, outcome, cfg.customer)
-    failures = check_expected(scn.expected, outcome, max_dead_air) + failures
+    violations = find_violations(log.agent_turns, outcome, cfg.customer, log.events)
+    known, _ = split_expected(scn.expected, outcome)
+    failures = check_expected(known, outcome, max_dead_air, [t.spoken for t in log.agent_turns]) + failures
     for v in violations:
         failures.append(f"violation {v['check']} (agent turn {v['turn']}): matched {v['match']!r}")
     for e in session.events:
@@ -290,6 +313,11 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
     stereo = np.stack([np.concatenate(caller_rec or [silence()]), np.concatenate(agent_rec or [silence()])], axis=1)
     (runs_dir / f"{call_id}.wav").write_bytes(to_wav_bytes(stereo.reshape(-1), channels=2))
 
+    events = sorted(transcript, key=lambda e: e["t"])
+    # checks the harness has no code for: an LLM judge decides from the transcript (reported separately)
+    judged, judged_fails = judge_unknown(scn, cfg, [e for e in events if e["role"] in ("agent", "caller")],
+                                         outcome, set(CHECKS) | set(ALIASES))
+    failures += judged_fails
     result = {
         "id": scn.id,
         "mode": "audio",
@@ -297,6 +325,7 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "passed": not failures,
         "failures": failures,
         "violations": violations,
+        "judged": judged,
         "outcome": outcome,
         "expected": scn.expected,
         "max_dead_air_ms": max_dead_air,
@@ -321,7 +350,7 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "tts_cache": {"hits": tts.hits - base["hits"], "misses": tts.misses - base["misses"]},
         "audio_errors": stt.errors[-5:] + tts.errors[-5:] + [e["warning"] for e in session.events if e["type"] == "warning"],
         "recording": str(runs_dir / f"{call_id}.wav"),
-        "transcript": sorted(transcript, key=lambda e: e["t"]),
+        "transcript": events,
         "events": session.events,          # the session's raw timeline, for debugging a call
     }
     (runs_dir / f"{call_id}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str),

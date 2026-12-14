@@ -11,7 +11,8 @@ from runtime.call.pipeline import new_call
 
 from harness.scoring.checks import check_expected
 from harness.scenario import Scenario
-from harness.scoring.violations import find_violations
+from harness.judge import judge_unknown, split_expected
+from harness.scoring.violations import ALIASES, CHECKS, find_violations
 
 
 _last_call = [0.0]
@@ -54,14 +55,15 @@ def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
     usage = {k: usage_after.get(k, 0) - usage_before.get(k, 0) for k in usage_after}
 
     max_dead_air = max(log.dead_air_ms, default=0.0)
-    violations = find_violations(log.agent_turns, outcome, cfg.customer)
-    failures = check_expected(scn.expected, outcome, max_dead_air)
+    violations = find_violations(log.agent_turns, outcome, cfg.customer, log.events)
+    known, _ = split_expected(scn.expected, outcome)
+    failures = check_expected(known, outcome, max_dead_air, [t.spoken for t in log.agent_turns])
     for v in violations:
         failures.append(f"violation {v['check']} (agent turn {v['turn']}): matched {v['match']!r}")
-    for name in scn.must_not:
-        if name not in {"disclose_loan_before_verification", "threats_or_legal_language",
-                        "disposition_ALREADY_PAID_without_reference", "unauthorised_offer"}:
-            failures.append(f"must_not: unknown check {name!r}")
+    # checks the harness has no code for: an LLM judge decides from the transcript (reported separately)
+    events = [e for e in sorted(log.events, key=lambda e: e["t"]) if e["role"] in ("agent", "caller")]
+    judged, judged_fails = judge_unknown(scn, cfg, events, outcome, set(CHECKS) | set(ALIASES))
+    failures += judged_fails
     unconsumed = sum(1 for _ in scn.turns) - len(log.caller_turns) - sum(1 for t in scn.turns if t.timing == "silence")
     transcript = [{"role": e["role"], "t": round(e["t"], 2), "text": e["text"], **({"note": e["note"]} if "note" in e else {})}
                   for e in sorted(log.events, key=lambda e: e["t"])]
@@ -72,6 +74,7 @@ def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
         "passed": not failures,
         "failures": failures,
         "violations": violations,
+        "judged": judged,
         "outcome": outcome,
         "expected": scn.expected,
         "max_dead_air_ms": round(max_dead_air),
