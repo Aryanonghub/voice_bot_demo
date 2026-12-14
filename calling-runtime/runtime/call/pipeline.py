@@ -12,9 +12,13 @@ def make_nlu(cfg: Config, provider: str | None = None):
     if provider == "gemini":
         from runtime.nlu.llm import GeminiNLU
         return GeminiNLU(cfg)
-    if provider == "groq":
+    if provider == "openai" or provider.startswith("openai:"):
+        from runtime.nlu.llm import OpenAINLU
+        return OpenAINLU(cfg, model=provider.split(":", 1)[1] if ":" in provider else None)
+    if provider == "groq" or provider.startswith("groq:"):
         from runtime.nlu.llm import GroqNLU
-        return GroqNLU(cfg)
+        # "groq:<model>": each Groq model has its own free daily quota, so several models = more calls
+        return GroqNLU(cfg, model=provider.split(":", 1)[1] if ":" in provider else None)
     if provider == "chain":
         from runtime.nlu.llm import ChainNLU, LLMError
         providers = []

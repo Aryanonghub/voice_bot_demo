@@ -129,19 +129,35 @@ class GroqNLU:
     ~1,600 tokens. On 429 the chain skips Groq until its reset time and the next provider answers."""
     URL = "https://api.groq.com/openai/v1/chat/completions"
 
-    def __init__(self, cfg: Config):
+    KEY_ENV, MODEL_SETTING, DEFAULT_MODEL = "GROQ_API_KEY", "groq_model", "openai/gpt-oss-20b"
+
+    def __init__(self, cfg: Config, model: str | None = None):
         s = cfg.settings["nlu"]
-        self.model = s.get("groq_model", "openai/gpt-oss-20b")
+        self.model = model or s.get(self.MODEL_SETTING, self.DEFAULT_MODEL)
         self.effort = s.get("groq_reasoning_effort", "low")
-        self.key = os.environ.get("GROQ_API_KEY")
+        self.openai_effort = s.get("openai_reasoning_effort", "none")
+        self.key = os.environ.get(self.KEY_ENV)
         if not self.key:
-            raise LLMError("GROQ_API_KEY is not set")
+            raise LLMError(f"{self.KEY_ENV} is not set")
         self.http = httpx.Client(timeout=s.get("timeout_s", 3.0))
         self.system = _system_prompt(cfg)
         self.usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
 
+    def _temperature(self, t: float) -> dict:
+        # GPT-5 models accept a temperature only with reasoning off
+        if self.model.startswith("gpt-5") and self.openai_effort != "none":
+            return {}
+        return {"temperature": t}
+
+    def _effort(self) -> dict:
+        if "gpt-oss" in self.model:
+            return {"reasoning_effort": self.effort}
+        if self.model.startswith("gpt-5"):
+            return {"reasoning_effort": self.openai_effort}
+        return {}
+
     def understand(self, text: str, transcript: list[dict], expecting: str) -> Facts:
-        body = {"model": self.model, "temperature": 0, "reasoning_effort": self.effort,
+        body = {"model": self.model, **self._temperature(0), **self._effort(),
                 "messages": [{"role": "system", "content": self.system},
                              {"role": "user", "content": _user_message(text, transcript, expecting)}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": "facts", "schema": JSON_SCHEMA}}}
@@ -169,9 +185,11 @@ class GroqNLU:
             raise LLMError(f"bad JSON from model: {text_out[:200]}") from e
 
 
-def _groq_compose(self, system: str, user: str) -> str:
-    body = {"model": self.model, "temperature": 0.3, "reasoning_effort": self.effort, "max_completion_tokens": 400,
+def _groq_compose(self, system: str, user: str, schema: dict | None = None) -> str:
+    body = {"model": self.model, **self._temperature(0.3), **self._effort(), "max_completion_tokens": 1500,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if schema:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "out", "schema": schema}}
     try:
         r = self.http.post(self.URL, json=body, headers={"Authorization": f"Bearer {self.key}"})
     except httpx.HTTPError as e:
@@ -185,15 +203,17 @@ def _groq_compose(self, system: str, user: str) -> str:
     self.usage["calls"] += 1
     self.usage["input_tokens"] += u.get("prompt_tokens", 0)
     self.usage["output_tokens"] += u.get("completion_tokens", 0)
-    return _clean_reply(d["choices"][0]["message"].get("content") or "")
+    out = d["choices"][0]["message"].get("content") or ""
+    return out if schema else _clean_reply(out)
 
 
-def _gemini_compose(self, system: str, user: str) -> str:
+def _gemini_compose(self, system: str, user: str, schema: dict | None = None) -> str:
     errors = []
     for model in [m for m in self.models if self.cooldown_until.get(m, 0) <= time.monotonic()] or self.models[:1]:
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
-                "generationConfig": {"temperature": 0.3, "maxOutputTokens": 400}}
+                "generationConfig": {"temperature": 0.3, "maxOutputTokens": 600,
+                                     **({"responseMimeType": "application/json", "responseJsonSchema": schema} if schema else {})}}
         try:
             r = self.http.post(self.URL.format(model=model), json=body, headers={"x-goog-api-key": self.key})
         except httpx.HTTPError as e:
@@ -210,7 +230,8 @@ def _gemini_compose(self, system: str, user: str) -> str:
         self.usage["input_tokens"] += meta.get("promptTokenCount", 0)
         self.usage["output_tokens"] += meta.get("candidatesTokenCount", 0) + meta.get("thoughtsTokenCount", 0)
         parts = ((d.get("candidates") or [{}])[0].get("content") or {}).get("parts", [])
-        return _clean_reply("".join(p.get("text", "") for p in parts if not p.get("thought")))
+        out = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        return out if schema else _clean_reply(out)
     raise _Busy("; ".join(errors), 30.0)
 
 
@@ -247,15 +268,15 @@ class ChainNLU:
                     self.usage[k] += p.usage.get(k, 0) - before.get(k, 0)
         raise LLMError("; ".join(errors) or "no provider available")
 
-    def compose(self, system: str, user: str) -> str:
-        """Free-form reply text from the first available provider (same cooldowns as understand)."""
+    def compose(self, system: str, user: str, schema: dict | None = None) -> str:
+        """Reply text (or, with a JSON schema, a JSON string) from the first available provider."""
         errors = []
         for i, p in enumerate(self.providers):
             if self.cooldown_until.get(i, 0) > time.monotonic() and i < len(self.providers) - 1:
                 continue
             before = dict(p.usage)
             try:
-                return p.compose(system, user)
+                return p.compose(system, user, schema)
             except _Busy as e:
                 self.cooldown_until[i] = time.monotonic() + e.retry_s
                 errors.append(f"{type(p).__name__}: {e}")
@@ -277,3 +298,9 @@ class _Busy(Exception):
 
 GroqNLU.compose = _groq_compose
 GeminiNLU.compose = _gemini_compose
+
+
+class OpenAINLU(GroqNLU):
+    """A small, fast OpenAI model (paid; no free-tier daily cap). Same request format as Groq."""
+    URL = "https://api.openai.com/v1/chat/completions"
+    KEY_ENV, MODEL_SETTING, DEFAULT_MODEL = "OPENAI_API_KEY", "openai_model", "gpt-4.1-mini"

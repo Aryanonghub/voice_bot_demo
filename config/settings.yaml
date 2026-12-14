@@ -1,9 +1,14 @@
 # Vendor, model and timing settings. Change here, not in code.
 nlu:
   provider: chain              # chain | groq | gemini | rules  (rules = offline keyword NLU)
-  chain: [groq, gemini]        # tried in order; a rate-limited provider is skipped until its reset
-  groq_model: openai/gpt-oss-20b   # open-weight; ~0.6-0.9 s end to end; free tier 100 req/day, 8k tok/min
-  groq_reasoning_effort: low
+  # Tried in order; a failing or rate-limited provider is skipped until its reset.
+  # OpenAI (paid, no daily cap) leads: gpt-5.4-nano got 5/5 of our hard probe lines right in ~1.5 s
+  # (gpt-4.1-mini: 5/5, ~2.3 s; gpt-5.4-mini: 2-3/5). Free Groq models (100 req/day each) and Gemini follow.
+  chain: ["openai:gpt-5.4-nano", "openai:gpt-4.1-mini", "groq:openai/gpt-oss-120b", "groq:qwen/qwen3.8-27b", gemini]
+  openai_model: gpt-5.4-nano
+  openai_reasoning_effort: none   # GPT-5 minis: no reasoning pass = fastest; accurate enough on our probes
+  groq_model: openai/gpt-oss-120b
+  groq_reasoning_effort: medium
   fallback: rules              # used when the primary NLU fails, times out or refuses
   gemini_model: gemini-3.5-flash-lite   # free tier; measured ~1.5-2.8 s, accurate on our probes
   gemini_fallback_models:      # same key, separate per-model free quota; tried on 429 / 503
@@ -13,7 +18,8 @@ nlu:
   max_requests_per_min: 14     # free tier allows 15/min per model; text mode paces itself to this
   effort: low                  # one short extraction per turn; low keeps latency down
   max_tokens: 2048
-  timeout_s: 3.0               # give up on the LLM after this and use the fallback
+  timeout_s: 3.0               # then the keyword fallback. gpt-5.4-nano answers in ~1.5 s, so this rarely
+                               # fires; longer would break P10 (a hung LLM must not cause >2 s of dead air)
 
 timing:
   holding_line_after_s: 1.2    # say a filler line if the reply isn't ready by then (rule 6: < 2 s dead air)
@@ -92,10 +98,10 @@ verification:
 # Unit prices for the cost estimate in results.md. Sources/dates belong in the README.
 pricing:
   call_minutes: 3
-  # LLM: gemini-3.5-flash-lite on the free tier costs $0; the paid-tier price is used for the estimate.
-  # Check ai.google.dev/pricing before quoting.
-  llm_input_usd_per_mtok: 0.10
-  llm_output_usd_per_mtok: 0.40
+  # LLM: OpenAI gpt-5.4-nano (first in the chain, answers almost every turn), standard API price from
+  # developers.openai.com/api/docs/models/gpt-5.4-nano (checked 2026-12-15): $0.20 / 1M input, $1.25 / 1M output.
+  llm_input_usd_per_mtok: 0.20
+  llm_output_usd_per_mtok: 1.25
   # STT: Deepgram nova-3 streaming, ~$0.0077/min of audio streamed (whole call; free signup credit used).
   # TTS: edge-tts has no price (free, unofficial).
   stt_usd_per_min: 0.0077
