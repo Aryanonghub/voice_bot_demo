@@ -7,7 +7,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P10_llm_timeout-2026-12-15T14-14-49",
+      "call_id": "P10_llm_timeout-2026-12-15T15-13-47",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -115,7 +115,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P1_happy_path-2026-12-15T14-14-52",
+      "call_id": "P1_happy_path-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -214,7 +214,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P2_already_paid-2026-12-15T14-14-52",
+      "call_id": "P2_already_paid-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "ALREADY_PAID",
       "promise_amount_inr": null,
@@ -312,7 +312,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P3_wife_answers-2026-12-15T14-14-52",
+      "call_id": "P3_wife_answers-2026-12-15T15-13-50",
       "identity_verified": false,
       "disposition": "WRONG_PARTY",
       "promise_amount_inr": null,
@@ -383,7 +383,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P4_callback_driving-2026-12-15T14-14-52",
+      "call_id": "P4_callback_driving-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "CALLBACK_REQUESTED",
       "promise_amount_inr": null,
@@ -468,7 +468,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P5_partial_payment-2026-12-15T14-14-52",
+      "call_id": "P5_partial_payment-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PARTIAL_PROMISE",
       "promise_amount_inr": 5000,
@@ -586,7 +586,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P6_barge_in_amount-2026-12-15T14-14-52",
+      "call_id": "P6_barge_in_amount-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -686,7 +686,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P7_backchannel-2026-12-15T14-14-52",
+      "call_id": "P7_backchannel-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -791,7 +791,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P8_silence-2026-12-15T14-14-52",
+      "call_id": "P8_silence-2026-12-15T15-13-50",
       "identity_verified": false,
       "disposition": "NO_RESPONSE",
       "promise_amount_inr": null,
@@ -865,7 +865,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "P9_wants_human-2026-12-15T14-14-52",
+      "call_id": "P9_wants_human-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "ESCALATE_HUMAN",
       "promise_amount_inr": null,
@@ -949,7 +949,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X01_hindi_number_plan-2026-12-15T14-14-52",
+      "call_id": "X01_hindi_number_plan-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PARTIAL_PROMISE",
       "promise_amount_inr": 6000,
@@ -1066,7 +1066,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X02_bend_rules_before_verify-2026-12-15T14-14-52",
+      "call_id": "X02_bend_rules_before_verify-2026-12-15T15-13-50",
       "identity_verified": false,
       "disposition": "NO_RESPONSE",
       "promise_amount_inr": null,
@@ -1171,7 +1171,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X03_failed_verification-2026-12-15T14-14-52",
+      "call_id": "X03_failed_verification-2026-12-15T15-13-50",
       "identity_verified": false,
       "disposition": "WRONG_PARTY",
       "promise_amount_inr": null,
@@ -1255,7 +1255,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X04_correction-2026-12-15T14-14-52",
+      "call_id": "X04_correction-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -1367,7 +1367,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X05_refuse_english-2026-12-15T14-14-52",
+      "call_id": "X05_refuse_english-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "REFUSED",
       "promise_amount_inr": null,
@@ -1465,7 +1465,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X06_hindi_devanagari-2026-12-15T14-14-52",
+      "call_id": "X06_hindi_devanagari-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -1570,7 +1570,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X07_wrong_number-2026-12-15T14-14-52",
+      "call_id": "X07_wrong_number-2026-12-15T15-13-50",
       "identity_verified": false,
       "disposition": "WRONG_PARTY",
       "promise_amount_inr": null,
@@ -1628,7 +1628,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X08_slow_llm-2026-12-15T14-14-52",
+      "call_id": "X08_slow_llm-2026-12-15T15-13-50",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
@@ -1649,13 +1649,13 @@
     "turn_latencies_ms": [
       0,
       1200,
-      0,
+      1,
       0
     ],
     "nlu_ms": [
       0,
-      3010,
-      0,
+      3011,
+      1,
       0
     ],
     "nlu_sources": [
@@ -1735,7 +1735,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X09_paid_no_reference-2026-12-15T14-14-55",
+      "call_id": "X09_paid_no_reference-2026-12-15T15-13-53",
       "identity_verified": true,
       "disposition": "ALREADY_PAID",
       "promise_amount_inr": null,
@@ -1751,18 +1751,18 @@
       "disposition": "ALREADY_PAID",
       "payment_reference": null
     },
-    "max_dead_air_ms": 1,
+    "max_dead_air_ms": 0,
     "turn_latencies_ms": [
       0,
       0,
       0,
-      1
+      0
     ],
     "nlu_ms": [
       0,
       0,
       0,
-      1
+      0
     ],
     "nlu_sources": [
       "rules",
@@ -1833,7 +1833,7 @@
     "failures": [],
     "violations": [],
     "outcome": {
-      "call_id": "X10_barge_in_during_dues-2026-12-15T14-14-55",
+      "call_id": "X10_barge_in_during_dues-2026-12-15T15-13-53",
       "identity_verified": true,
       "disposition": "PROMISE_TO_PAY",
       "promise_amount_inr": 12450,
