@@ -81,7 +81,7 @@ audio:
   max_wait_before_filler_s: 1.5  # however long we wait for an unfinished caller, a filler starts by then
   continuation_s: 1.5            # caller speaks again this soon after finishing, and has heard less than
   continuation_heard_s: 1.5      #   this much of the reply → they weren't done: merge both halves        # transcript trails off ("main yah…"): wait this much more for the rest
-  max_barge_in_stop_ms: 700      # harness check: agent must go quiet within this after caller starts
+  max_barge_in_stop_ms: 600      # harness check: quiet within this after the caller starts (brief rule 5: ~0.5 s)
   speech_dbfs: -40               # harness: an agent frame louder than this counts as audio
   caller_voice: hi-IN-MadhurNeural   # harness caller ("Rohit"), edge-tts; falls back to macOS say Rishi
 

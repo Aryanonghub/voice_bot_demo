@@ -243,9 +243,9 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
                 continue
             stop_ms = ms(stop - start) if stop is not None else None
             barge.append({"say": p["say"], "heard": p["heard"], "stop_ms": stop_ms})
-            if stop_ms is None or stop_ms > a_cfg.get("max_barge_in_stop_ms", 700):
+            if stop_ms is None or stop_ms > a_cfg.get("max_barge_in_stop_ms", 600):
                 failures.append(f"barge-in {p['say']!r}: agent took {stop_ms} ms to stop "
-                                f"(max {a_cfg.get('max_barge_in_stop_ms', 700)})")
+                                f"(max {a_cfg.get('max_barge_in_stop_ms', 600)})")
         # latency + dead air for anything the agent answers
         first = next((i for i in range(end, len(loud)) if loud[i]), None)
         nxt = next((q["start"] for q in played if q["start"] > start and q["timing"] != "silence"), len(loud))

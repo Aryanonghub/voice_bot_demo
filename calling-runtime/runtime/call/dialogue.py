@@ -335,6 +335,9 @@ class CallAgent:
             if mine is not None and theirs is not None and mine != theirs:
                 setattr(f, field, mine)
                 fixed.append(f"{field} {theirs}->{mine}")
+        if r.wrong_number and not f.wrong_number:
+            f.wrong_number = True
+            fixed.append("wrong_number (rules)")
         # Identity is security: the LLM sees the whole conversation and can copy digits from an earlier
         # turn (a birth year that just failed to match). Verification values count only if the rules
         # find the same number in THIS sentence.
@@ -423,7 +426,7 @@ class CallAgent:
                 self.phase = "verify"   # whoever this is, nothing more happens until they verify
             self._reply(["ignore_instruction", "verify_needed" if self.phase == "verify" else self._current_question()])
             return
-        if f.intent == "repeat":
+        if f.intent == "repeat" and self._really_repeat(f, text):
             return self._repeat_last()
         if f.intent == "ask_if_bot":
             # Honest about being an AI (never claims to be human), offers a person, then carries on.
@@ -568,6 +571,21 @@ class CallAgent:
         # human (ESCALATE_HUMAN); the extra field contact_preference says what was asked
         self._close_reply("ESCALATE_HUMAN", ["stop_calling_close"])
         self.final_close = True
+
+    def _really_repeat(self, f: Facts, text: str) -> bool:
+        """"Kaun Rohit? Wrong number hai" is not a request to repeat, though it starts like one. Repeat
+        only when the sentence carries nothing else and the rules found no concrete answer in it."""
+        if f.wrong_number or f.speaker == "other" or f.last4 or f.birth_year or f.date or f.amount_inr:
+            if f.intent == "repeat":
+                f.intent = "other"
+            return False
+        if f.source.startswith("llm"):
+            r = self._rules(text)
+            if r.intent not in ("repeat", "other", "backchannel") or r.wrong_number or r.speaker == "other":
+                f.intent, f.wrong_number = r.intent, r.wrong_number or f.wrong_number
+                f.speaker = r.speaker if r.speaker != "unknown" else f.speaker
+                return False
+        return True
 
     def _repeat_last(self) -> None:
         """Bad line ("kya?", "awaaz cut rahi hai"): say the last line again, word for word. It is not an
