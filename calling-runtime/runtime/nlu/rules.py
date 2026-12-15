@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from runtime.nlu.dates import find_callback_time, find_dates
+from runtime.nlu.dates import emi_count, find_callback_time, find_dates
 from runtime.nlu.hindi_numbers import digits_in, parse_amounts
 from runtime.nlu.language import detect_language
 from runtime.nlu.schema import Facts
@@ -170,6 +170,10 @@ def understand(text: str, today, tz, emi_amount: int, previous_language: str | N
     f.full_amount = _has(FULL, low)
     if amounts:
         f.amount_inr = amounts[0]
+    elif emi_count(low) > 1:
+        # "is mahine ki aur agle mahine ki dono EMI": the agent works the total out itself
+        f.amount_inr = emi_count(low) * emi_amount
+        f.full_amount = True
 
     if f.wrong_number:
         f.intent = "other"
