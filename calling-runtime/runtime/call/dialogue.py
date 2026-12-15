@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from runtime.call import speech_format as fmt
 from runtime.config import Config
 from runtime.nlu import rules
-from runtime.nlu.dates import mentions_day, mentions_numbers
+from runtime.nlu.dates import mentions_numbers
 from runtime.nlu.language import detect_language
 from runtime.nlu.schema import Facts
 from runtime.call.outcome import Outcome, from_policy
@@ -329,7 +329,6 @@ class CallAgent:
         """Small LLMs misread Hindi number words ("bees December" = 20, not 28). The rules read numbers
         with a tested 1-99 table, so where both found a date / amount / digits in the same sentence and
         disagree, the rules' value wins. Intent and everything else stay the LLM's."""
-        from runtime.nlu.hindi_numbers import digits_in, parse_amounts
         r = self._rules(text)
         fixed = []
         for field in ("date", "amount_inr", "last4", "birth_year"):
@@ -358,36 +357,6 @@ class CallAgent:
         if f.intent == "handover" and r.intent != "handover" and (r.speaker == "other" or future or not here_now or refusal):
             f.intent, f.speaker = "other", "other"   # "Rohit abhi ghar par nahi hai" is not "here he is"
             fixed.append("handover -> third party (rules)")
-        # "dono EMI ek saath": the rules work out 2 x EMI; the LLM is not trusted with arithmetic
-        if r.full_amount and (r.amount_inr or 0) > self.c.emi_amount_inr and not r.plan:
-            if f.amount_inr != r.amount_inr or f.plan or f.intent == "partial":
-                fixed.append(f"amount {f.amount_inr}->{r.amount_inr}, one payment (rules: several EMIs)")
-            f.amount_inr, f.full_amount, f.plan = r.amount_inr, True, []
-            if f.intent in ("partial", "other", "provide_info"):
-                f.intent = "promise_full"
-        # "January mein bahar rahunga" names a month but no day: an LLM date there (1 January) is a guess
-        if r.date is None and not mentions_day(text) and (f.date or f.plan):
-            fixed.append(f"date {f.date} / plan dropped (no day said)")
-            f.date, f.plan = None, []
-            if f.intent == "partial" and not f.amount_inr:
-                f.intent = "other"
-        # A plan whose amounts the caller never said in this sentence is the LLM's invention
-        # ("dono milake ... chaubees ko" came back as "12,450 on the 24th", a part payment)
-        spoken = set(parse_amounts(text))
-        if f.plan and not r.plan and not any(p.get("amount_inr") in spoken for p in f.plan):
-            fixed.append("plan dropped (amounts not said)")
-            f.date = f.date or r.date or f.plan[0].get("date")
-            f.plan = []
-            if f.amount_inr not in spoken:
-                f.amount_inr = r.amount_inr
-        # A promise whose date the LLM left out (it wrote "by 24th" only in its note): the rules read it here
-        if f.intent in ("promise_full", "partial") and f.date is None and not f.plan and r.date:
-            f.date = r.date
-            fixed.append(f"date {r.date} (rules; LLM left it empty)")
-        # "partial" with no amount and no plan says nothing about parts ("dono milake" = both together)
-        if f.intent == "partial" and not f.plan and not f.amount_inr and r.intent == "promise_full":
-            f.intent = "promise_full"
-            fixed.append("partial without amounts -> promise_full (rules)")
         if r.wrong_number and not f.wrong_number:
             f.wrong_number = True
             fixed.append("wrong_number (rules)")
@@ -396,6 +365,7 @@ class CallAgent:
         # counts only if THIS sentence says some number or date. (If it does and the rules couldn't parse
         # it, e.g. unusual Hindi number words, the LLM's reading stands; if both read it, rules win above.)
         # Identity is security, so stricter: the digits / year themselves must be readable in this sentence.
+        from runtime.nlu.hindi_numbers import digits_in, parse_amounts
         said = digits_in(text) + " " + " ".join(str(a) for a in parse_amounts(text))
         for field in ("last4", "birth_year"):
             v = getattr(f, field, None)
@@ -777,11 +747,6 @@ class CallAgent:
         action = decision.get("action")
         disposition = decision.get("disposition")
         ending = action == "end_call" and disposition in self._open_dispositions()
-        if ending and free.rstrip().endswith("?"):
-            # A call can't end on a question: the LLM asked "when could you pay?" and then chose to hang up,
-            # which would throw the caller's answer away. Keep the call open; the answer goes to the flow.
-            self.log.nlu_errors.append("open-situation decision: end_call with a question; kept the call open")
-            ending = False
         if not ending and not sensitive:
             # the flow asks its own next question, so keep the reply a statement
             sentences = re.split(r"(?<=[.!?।])\s+", free.strip())
@@ -974,15 +939,12 @@ class CallAgent:
         if i == "partial" or f.plan or (f.amount_inr and f.amount_inr < self.c.emi_amount_inr and not f.full_amount):
             return self._partial(f)
         if i in ("promise_full", "provide_info", "confirm_no") or f.date:
-            # Paying more than is due (this EMI plus next month's) is recorded as said; never less than the EMI
-            amount = max(f.amount_inr or 0, self.pending.get("amount") or 0 if self.pending.get("kind") == "full" else 0,
-                         self.c.emi_amount_inr)
             if f.date:
-                self.pending = {"kind": "full", "amount": amount, "date": f.date}
+                self.pending = {"kind": "full", "amount": self.c.emi_amount_inr, "date": f.date}
                 self.phase = "confirm"
-                return self._reply(["confirm_full"], amount=fmt.amount(amount, self.lang),
+                return self._reply(["confirm_full"], amount=fmt.amount(self.c.emi_amount_inr, self.lang),
                                    date=fmt.date(f.date, self.lang))
-            self.pending = {"kind": "full", "amount": amount}
+            self.pending = {"kind": "full", "amount": self.c.emi_amount_inr}
             self.phase = "plan"
             return self._reply(["ask_date"])
         if i == "ask_details":

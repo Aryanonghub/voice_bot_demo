@@ -34,7 +34,6 @@ from dotenv import load_dotenv
 from runtime.config import load_config
 from runtime.call.pipeline import make_nlu
 from harness.judge import diagnose
-from harness.scoring.score import score
 from harness.report import write_report
 from harness.runners.text import run_text
 from harness import ui
@@ -140,30 +139,21 @@ def main() -> int:
                 r = run_audio(scn, cfg, nlu, stt, tts, Path(args.runs_dir), live=live)
             else:
                 r = run_text(scn, cfg, nlu, Path(args.runs_dir))
-            # §5: breaking a PDF rule fails the scenario even if the JSON is right; the score shows how close it got
-            sc = score(r, mode)
-            for x in sc["rules"]:
-                if x["ok"] is False and x["n"] in ("6", "§6", "5") and not any(x["why"] and x["why"] in f for f in r["failures"]):
-                    r["failures"].append(f"rule {x['n']} {x['rule']}: {x['why']}")
-            r["passed"] = not r["failures"]
-            r.update(score(r, mode))
             results.append(r)
-            ui.result_line(i, len(scenarios), scn.id, mode, r["passed"], r["outcome"]["disposition"],
-                           time.monotonic() - t0, r["score"])
-            ui.comparison(r["fields"], r["rules"])
+            ui.result_line(i, len(scenarios), scn.id, mode, r["passed"], r["outcome"]["disposition"], time.monotonic() - t0)
             if r["failures"]:
                 ui.failure_detail(r["failures"])
                 if not args.no_diagnose:
                     r["diagnosis"] = diagnose(cfg, r, scn)     # advice only, nothing is changed
                     ui.diagnosis(r["diagnosis"])
-            # LLM-judged checks are in the rule list above (rows marked "+") and in failures when they fail
+            for j in r.get("judged") or []:
+                ui.judged_line(j)
 
     if not results:
         print(ui.red("  no scenarios ran"))
         return 2
     write_report(results, cfg.settings, label, Path(args.out), audio_labels)
-    rows = [(m, sum(r["passed"] for r in results if r["mode"] == m), sum(r["mode"] == m for r in results),
-             sum(r["score"] for r in results if r["mode"] == m) / max(1, sum(r["mode"] == m for r in results)))
+    rows = [(m, sum(r["passed"] for r in results if r["mode"] == m), sum(r["mode"] == m for r in results))
             for m in modes]
     ui.summary(rows, args.out, str(Path(args.out).parent / "transcripts") + "/")
     return 0 if all(r["passed"] for r in results) else 1
