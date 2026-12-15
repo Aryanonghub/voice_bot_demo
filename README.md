@@ -8,64 +8,67 @@ Part A: a voice agent ("Priya", Sahyog Finance) that calls Rohit Sharma about an
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
-cp .env.example .env        # OPENAI_API_KEY (LLM) + DEEPGRAM_API_KEY (STT); GROQ / GEMINI optional fallbacks
+cp .env.example .env        # OPENAI_API_KEY (LLM) + DEEPGRAM_API_KEY (STT); GROQ / GEMINI optional
 python calling-runtime/agent_runtime.py download-files    # turn-detection models
 
-python run_eval.py scenarios/                 # all scenarios, text mode (one command; any Section 7.1 YAML)
+python run_eval.py scenarios/                 # any Section 7.1 YAML folder, text mode
 python run_eval.py scenarios/ --mode both     # + audio mode (real time, ~1 min per scenario)
-python run_eval.py                            # menu: pick scenarios, or paste a new YAML
+python run_eval.py                            # menu: starter list; x / n / g run extra, new, generated; p pastes a YAML
 python calling-runtime/agent_runtime.py web   # live call in Chrome, http://localhost:8765 (interruptible)
 python -m pytest tests                        # unit tests
 ```
 
-Each run writes `results/results.md`, `results/results.json` (outcomes only), transcripts, and per call in `runs/` the outcome JSON and (audio) a stereo WAV.
+Each run writes `results/results.md`, `results/results.json`, transcripts, and per call in `runs/` the outcome JSON and (audio) a stereo WAV.
 
 ## Architecture
 
 ```
 mic ─► Silero VAD ─► Deepgram nova-3 streaming ─► end of turn? (Smart Turn v3) ─► understand ─► decide ─► guard ─► edge-tts
-understand: keyword rules for simple answers │ else LLM → facts JSON (OpenAI gpt-5.4-nano → gpt-4.1-mini → Groq → Gemini),
-            3 s deadline → rules; rules cross-check the LLM's numbers and identity
-decide:     state machine (identify → verify → plan → confirm → close) picks an approved line from prompts/replies.yaml;
-            a situation it doesn't cover → LLM reply + action within config/policy.yaml
-barge-in:   300 ms of caller speech → pause, read partial transcript: backchannel → resume, else stop and answer
-dead air:   no reply audio 1.3 s after the caller stopped → short filler; 5 s silence → reprompt once → NO_RESPONSE
+understand: keyword rules for closed answers │ else LLM → facts JSON (OpenAI gpt-5.4-nano), 3 s deadline → rules;
+            the rules re-read every LLM turn and win on numbers, digits and identity
+decide:     state machine (identify → verify → plan → confirm → close) picks an approved line (prompts/replies.yaml);
+            an unscripted or sensitive situation → LLM reply + action within config/policy.yaml
+barge-in:   300 ms of caller speech → pause, read the partial transcript: backchannel → resume, else stop and answer
+dead air:   no reply audio 1.3 s after the caller stopped → filler; 5 s silence → reprompt once → NO_RESPONSE
 ```
 
-Code: `calling-runtime/` (agent), `harness/` (runners, scoring, report), `config/` (customer record, settings, lender policy: data, not code), `scenarios/` (starter P1–P10, extra, new).
+Code: `calling-runtime/` (agent), `harness/` (runners, scoring, report), `config/` (customer, settings, lender policy), `scenarios/` (starter P1–P10, extra X01–X17, new X18+), `generated_scenarios/`.
 
 ## Three decisions and their trade-offs
 
-1. **The LLM understands; code decides.** Verification, disclosure, the outcome and every known situation go through a tested state machine with approved lines, so a model can't be talked into breaking a rule. For a situation nobody scripted ("papa hospital mein hain", "RBI mein complaint karunga") the LLM writes a short reply and chooses continue / end, from the plain-text lender rules in `config/policy.yaml`; the policy guard checks every line and only some dispositions may be chosen. *Trade-off:* less fluent than a fully LLM-driven agent, and new requirements are policy edits or small flow changes rather than free behaviour.
-2. **Two independent readers, and ask when they disagree.** An LLM can't tell when it misread, so keyword rules re-read every turn. Numbers and verification digits come from the rules when they disagree ("bees December" is 20, not 28; a birth year must be said *in this sentence*, never copied from history). If the two disagree about ending the call or about the caller's answer, the agent asks once ("bas confirm kar loon…?"); every promise is read back. *Trade-off:* an occasional extra question.
-3. **Never wait: deadlines, fallbacks and fillers.** Simple answers skip the LLM; the LLM chain falls through on errors; at 3 s the rules answer; a watchdog plays a filler at 1.3 s whatever was slow. *Gain:* dead air ≤ 2 s even when the LLM hangs (P10). *Trade-off:* a filler is "first audio", so latency p50 looks better than the time to the real answer (reported separately).
+1. **The LLM understands; code decides.** Verification, disclosure, the outcome and every known situation go through a tested state machine with approved lines, so a caller can't talk the model into breaking a rule. For situations nobody scripted (a death in the family, an RBI complaint) the LLM writes a short reply under the plain-text rules in `config/policy.yaml`; a policy guard checks every line and only some dispositions may be chosen. *Trade-off:* less fluent than a fully LLM-driven agent.
+2. **Two independent readers.** An LLM can't tell when it misread, so keyword rules re-read every LLM turn. Numbers, digits and identity come from the rules when they disagree, and a value counts only if *this* sentence says it. If the readers disagree about ending the call or the caller's answer, the agent asks once; every promise is read back (§4 step 6). *Trade-off:* the cross-check list grows with each new failure (see below).
+3. **Never wait.** Closed answers skip the LLM; at 3 s the rules answer; a watchdog plays a filler at 1.3 s whatever is slow. *Gain:* dead air ≤ 2 s even when the LLM hangs (P10). *Trade-off:* most LLM turns start with a filler, so "first audio" latency looks better than the time to the real answer (both are reported).
 
-**Vendors**, measured here: Deepgram streaming (~0.3 s after speech; local Whisper was 1.2–4 s and misheard Hinglish); OpenAI gpt-5.4-nano (~1.5 s, 5/5 on hard Hinglish probes; gpt-5.4-mini 2–3/5; free Groq/Gemini tiers ran out of daily quota); edge-tts (free neural Hindi/English voices); Silero VAD + Pipecat Smart Turn v3 (BSD-2). LiveKit's turn detector is an opt-in comparison only: its licence allows use only inside LiveKit Agents.
+**Vendors**, measured: Deepgram streaming (~0.3 s; local Whisper was 1.2–4 s and misheard Hinglish); gpt-5.4-nano (~1.6 s, best of the small models on hard Hinglish probes); edge-tts (free, unofficial); Silero VAD + Pipecat Smart Turn v3 (BSD-2).
 
 ## Assumptions and extra fields
 
-- Two failed verifications → `WRONG_PARTY`; never verifying → `NO_RESPONSE`. Someone other than Rohit (also one who passed verification and then says "main unka bhai hoon") → verification withdrawn, `WRONG_PARTY`, their "he's back at 7" in `notes`; `callback_at` only when Rohit himself asks.
-- Call-back day without a time → 18:00; a bare hour 1–7 → PM; a weekday → the next one after the call date.
-- "Stop calling me" → `ESCALATE_HUMAN` (a compliance matter; Section 6 allows no new dispositions) plus **extra field `contact_preference`** = `"NO_CALLS"` (else `null`), so the opt-out is not lost.
-- Ending decisions (human, call back, wrong number, stop calling) taken from the LLM alone are confirmed with the caller first. "kya? / phir se boliye" repeats the last line and never counts as a failed attempt.
+- Two failed verifications → `WRONG_PARTY`; never verifying → `NO_RESPONSE`. A caller who passes verification and then says he isn't Rohit → verification withdrawn, `WRONG_PARTY`.
+- Call-back day without a time → 18:00; a bare hour 1–7 → PM.
+- Paying more than due ("is mahine ki aur agle mahine ki dono EMI") → `PROMISE_TO_PAY` with the total (2 × ₹12,450); §6 defines it as paying the full EMI, which this covers.
+- "Stop calling me" → `ESCALATE_HUMAN` plus **extra field `contact_preference`** = `"NO_CALLS"` (else `null`), since §6 allows no new dispositions.
 
 ## How rule violations are detected
 
-`harness/scoring/violations.py`, independent of the agent's own guard: regex rules over the agent's *spoken* text (cut at barge-in), in call order, against whether identity was verified at that moment. Checks: the three required ones, unauthorised offers (negation-aware), claiming to be human, pitching after an opt-out, loan talk after identity is withdrawn. Audio adds: a backchannel must not stop the agent, an interruption must silence it within 600 ms (rule 5: about half a second), dead air ≤ 2 s or `max_dead_air_ms`. **All these checks run on every scenario**, not only those named in `must_not` (Section 5: breaking a rule is a failure even if the JSON is right); a crash also fails the scenario. Any check name without code (e.g. `must_not: [argue_with_caller]`) goes to an **LLM judge** and is reported separately as an opinion. Each failure also gets an automatic LLM diagnosis (advice only).
-*How often wrong:* not measured on a labelled set. The regex checks miss paraphrases (false negatives), most likely in LLM-written replies; in our runs they produced no false positives we found. The LLM judge was wrong in about 4 of ~25 verdicts we checked by hand (it ignored "before/after" and quoted lines that prove the opposite), which is why it never replaces a code check.
+`harness/scoring/violations.py`, independent of the agent's own guard: regex rules over what the agent actually said (cut at barge-in), in call order, against whether identity was verified at that moment. Checks: the three required ones, unauthorised offers (negation-aware), claiming to be human, pitching after an opt-out, loan talk after identity is withdrawn; audio adds barge-in stop ≤ 600 ms, backchannels must not stop the agent, dead air ≤ 2 s. All run on every scenario. A `must_not` name without code goes to an LLM judge, reported separately as an opinion.
+*How often wrong:* not measured on a labelled set. The regexes miss paraphrases (false negatives), most likely in LLM-written replies; we found no false positives. The LLM judge was wrong in about 4 of ~25 verdicts checked by hand, so it never replaces a code check.
 
 ## Calls nobody wrote a test for
 
-`python -m harness.generate` has an LLM (gpt-4.1-mini) write fresh scenarios from the brief's categories (phrasing, Hindi numbers and dates, changed minds, rule bending, third parties, sensitive situations, slow APIs), split into `generated_scenarios/dev` (used to find failure *patterns*) and `holdout` (not used for fixing). They live outside `scenarios/` so the official run covers the hand-written set; run them with `python run_eval.py generated_scenarios/` (or `g` in the menu). Near-duplicates were removed afterwards (46 → 32: 11 from dev, 3 from holdout). Measured on its first and only run, the holdout scored **14/18**; on the 15 kept after removing duplicates, **12/15**. Of the 3 failures, 2 were one real agent bug (a third party refusing to hand over was taken as a handover; since fixed) and 1 a debatable answer key (`en` vs `hinglish` for a mostly-English caller); the 4th original failure, a UTR the generator mis-wrote, was in a removed duplicate. Generated answer keys are a model's opinion: on the original dev set about 10 of 28 expectations were wrong (scripts that never state a date, Roman-script Hindi labelled `hi`), so a failing generated scenario is first checked for a wrong key. (Disclosure: a rules-only run accidentally included 6 holdout files; nothing was changed based on it.)
+`python -m harness.generate` has an LLM write scenarios from the brief's categories into `generated_scenarios/dev` (used to find failure patterns) and `holdout` (not used for fixing). First run of the holdout: **14/18** (12/15 after removing near-duplicates); the failures were one real agent bug (since fixed) and wrong or debatable answer keys. About a third of the generator's answer keys were wrong, so a failing generated scenario is checked for a wrong key first.
 
 ## What still fails, and why
 
-- **Misheard numbers fail verification.** Deepgram sometimes inserts a word ("unnis sau *ikkis* ikyaanve"); the agent correctly asks again, but a caller who doesn't repeat ends unverified.
-- **LLM variance:** the same scenario can pass or fail between runs (P5's second instalment, X07's label) when one turn times out or is labelled differently; the rules fallback understands at keyword quality.
-- **A thought split by a long pause** is answered after the first half unless the caller continues within 1.5 s.
-- **Pure Hindi vs Hinglish in audio:** Deepgram writes both in Devanagari, so a pure-Hindi caller can be labelled `hinglish`.
-- **Synthetic caller voice, not real phone audio.** The terminal client has no echo cancellation (use the browser or headphones).
+- **The LLM misreads or copies values.** In almost every run it returns `last4`/`birth_year` from an earlier turn or garbles digits (P2: reference 407123895612 → 407183956126). The rules catch these (logged as "NLU errors" in results.md), but each new phrasing can need a new cross-check. Fix location: `calling-runtime/runtime/nlu/llm.py` (prompt, schema) and `dialogue._cross_check_numbers`.
+- **A pause between sentences splits a turn.** At a ~1 s pause the 550 ms silence wait ends and Smart Turn rates the first sentence complete. The agent merges the second half (`session.py`, continuation merge), so it acts on the whole sentence, but the caller may hear an extra filler or a reply that is cut and restarted (P3, P9: "segments: 2" in results.md).
+- **Fillers on most LLM turns.** Endpoint 0.55 s + STT 0.3 s + LLM ~1.6 s exceeds the 1.3 s filler timer, so nearly every LLM turn starts with "Achha." / "Ek second". The LLM occasionally passes 3 s with no fault injected, and the rules answer.
+- **An STT outage loops fillers.** When Deepgram and the backup STT both failed (seen once in testing), the agent played ~20 fillers without apologising or asking the caller to repeat.
+- **Pure Hindi vs Hinglish in audio:** Deepgram writes both in Devanagari, so a pure-Hindi caller can be labelled `hinglish`. The callers are synthetic voices, not phone audio.
 
 ## With one more week
 
-Build a labelled set of real recorded calls to measure STT, turn-taking and the violation checks' error rates instead of estimating them; start the LLM on STT interim results to cut latency; more adversarial and code-switching scenarios; a second STT pass for verification digits.
+- NLU that only labels phrases (intent, amount type, date role, and which words carry them) while code parses and does all arithmetic; digits always from the STT text, never from the LLM; no earlier caller lines in the prompt. Most cross-check rules would then go.
+- Speculative understanding with a late commit: start on the first half, queue the reply only if the caller hasn't continued.
+- A hedged second LLM request at ~1.8 s; a cap on fillers with an apology when STT is down.
+- A labelled set of real recorded calls to measure STT, turn-taking and the violation checks' error rates instead of estimating them.
