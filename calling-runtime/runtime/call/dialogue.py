@@ -332,7 +332,7 @@ class CallAgent:
         from runtime.nlu.hindi_numbers import digits_in, parse_amounts
         r = self._rules(text)
         fixed = []
-        for field in ("date", "amount_inr", "last4", "birth_year"):
+        for field in ("date", "amount_inr", "last4", "birth_year", "payment_reference"):
             mine, theirs = getattr(r, field, None), getattr(f, field, None)
             if mine is not None and theirs is not None and mine != theirs:
                 setattr(f, field, mine)
@@ -402,6 +402,10 @@ class CallAgent:
             if v is not None and getattr(r, field, None) is None and str(v)[-4:] not in said:
                 fixed.append(f"{field} {v} dropped (not said in this sentence)")
                 setattr(f, field, None)
+        # A reference is read back and recorded digit for digit: the LLM's version must be the digits said here
+        if f.payment_reference and r.payment_reference is None and str(f.payment_reference) not in digits_in(text):
+            fixed.append(f"payment_reference {f.payment_reference} dropped (not the digits said)")
+            f.payment_reference = None
         if not mentions_numbers(text):
             for field in ("last4", "birth_year", "date", "amount_inr", "payment_reference"):
                 if getattr(f, field, None) is not None:
