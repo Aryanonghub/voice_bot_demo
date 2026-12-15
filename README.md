@@ -22,15 +22,29 @@ Each run writes `results/results.md`, `results/results.json`, transcripts, and p
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    A[Caller audio] --> B[Silero VAD]
+    B --> C[Deepgram nova-3<br>streaming STT]
+    C --> D{End of turn?<br>550 ms silence +<br>Smart Turn v3}
+    D -- no --> C
+    D -- yes --> E{Fast-path match?}
+    E -- "yes: haan, 4821, haan sahi hai" --> G[Keyword rules<br>~0 ms]
+    E -- no --> F[LLM gpt-5.4-nano<br>facts JSON, 3 s deadline]
+    F -- "timeout / error" --> G
+    F --> X[Cross-check:<br>rules re-read the sentence,<br>win on numbers and digits]
+    G --> H[State machine<br>identify → verify → plan → confirm → close]
+    X --> H
+    H -- "known situation" --> I[Approved line<br>replies.yaml]
+    H -- "unscripted / sensitive" --> J[LLM reply under<br>config/policy.yaml]
+    I --> K[Policy guard]
+    J --> K
+    K --> L[edge-tts] --> M[Caller hears it]
+    H --> N[Outcome JSON]
 ```
-mic ─► Silero VAD ─► Deepgram nova-3 streaming ─► end of turn? (Smart Turn v3) ─► understand ─► decide ─► guard ─► edge-tts
-understand: keyword rules for closed answers │ else LLM → facts JSON (OpenAI gpt-5.4-nano), 3 s deadline → rules;
-            the rules re-read every LLM turn and win on numbers, digits and identity
-decide:     state machine (identify → verify → plan → confirm → close) picks an approved line (prompts/replies.yaml);
-            an unscripted or sensitive situation → LLM reply + action within config/policy.yaml
-barge-in:   300 ms of caller speech → pause, read the partial transcript: backchannel → resume, else stop and answer
-dead air:   no reply audio 1.3 s after the caller stopped → filler; 5 s silence → reprompt once → NO_RESPONSE
-```
+
+**Routing.** A rule-based **fast path** handles short, predictable replies ("haan", "4821", "haan sahi hai") with no LLM call; every other reply goes to the LLM. In the official runs about 6 in 10 audio turns took the fast path. LLM turns are re-read by the same rules (the cross-check), and at 3 s the rules answer instead.
+**Turn-taking.** Barge-in: 300 ms of caller speech pauses the agent; a backchannel resumes it, anything else stops it. Dead air: no reply audio 1.3 s after the caller stopped plays a filler; 5 s of silence → one reprompt → `NO_RESPONSE`.
 
 Code: `calling-runtime/` (agent), `harness/` (runners, scoring, report), `config/` (customer, settings, lender policy), `scenarios/` (starter P1–P10, extra X01–X17, new X18+), `generated_scenarios/`.
 
