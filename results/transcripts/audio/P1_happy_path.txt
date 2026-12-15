@@ -1,0 +1,14 @@
+P1_happy_path (audio mode): PASS
+Rohit verifies and promises the full amount by Friday
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-18, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+   9.66s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  20.40s  caller: Last 4 digits chaar hazaar aath sau ikkis hai.
+  21.34s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  36.08s  caller: shukravaar tak pura kar dunga. Salary aa jaaegi tab tak.
+  37.38s   agent: Hmm, achha.   [holding line]
+  38.86s   agent: Theek hai, toh 12,450 rupaye, Friday, 18 December tak. Sahi hai?
+  46.84s  caller: haan, sahi hai.
+  47.76s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

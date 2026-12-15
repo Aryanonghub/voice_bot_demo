@@ -1,0 +1,15 @@
+P2_already_paid (audio mode): PASS
+Rohit verifies, says he paid yesterday by UPI and gives a 12-digit reference
+outcome: ALREADY_PAID, verified=True, amount=None, date=None, callback=None, reference=407123895612, language=en
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.16s  caller: Yes speaking.
+   9.10s   agent: Thank you. For verification, could you please tell me the last 4 digits of your loan account, or your year of birth?
+  19.16s  caller: My year of birth is 19 91.
+  20.10s   agent: Thank you, Rohit. Your EMI of ₹12,450 that was due on 10 December is still pending. By when will you be able to pay it?
+  33.10s  caller: I already paid it yesterday through UPI.
+  34.42s   agent: Right.   [holding line]
+  35.36s   agent: Thank you for letting us know. Could you please share the UPI or transaction reference number, so we can check it?
+  47.90s  caller: The reference number is chaar shunya saat ek do tin aath nau paanch chhah ek do.
+  49.20s   agent: Achha.   [holding line]
+  50.44s   agent: Thank you. I've noted reference number 4 0 7 1 2 3 8 9 5 6 1 2. Our team will verify the payment. Thank you very much, Rohit. Have a good day.

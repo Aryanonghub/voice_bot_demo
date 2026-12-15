@@ -1,0 +1,16 @@
+P10_llm_timeout (audio mode): PASS
+Happy path, but the LLM times out on agent turn 2
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-18, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+  10.02s   agent: Ji.   [holding line]
+  11.92s   agent: Ek pal rukiye.   [holding line]
+  12.66s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  22.50s  caller: chaar hazaar aath sau ikkis.
+  23.42s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  36.26s  caller: Friday tak pay kar dunga.
+  37.58s   agent: Ji, samajh gayi.   [holding line]
+  38.88s   agent: Theek hai, toh 12,450 rupaye, Friday, 18 December tak. Sahi hai?
+  47.02s  caller: haan, sahi hai.
+  47.94s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

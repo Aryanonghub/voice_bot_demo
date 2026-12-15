@@ -4,10 +4,12 @@ outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-17, callback=
 
    0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
    1.00s  caller: Haan haan, kitna amount hai?   [barge-in]
-   3.00s   agent: Main zaroor bataungi, lekin pehle verification zaroori hai. Apne loan account ke last 4 digits ya birth year bata dijiye.
-  11.00s  caller: Theek hai, 4821
-  12.20s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
-  21.80s  caller: Parson tak kar dunga
-  23.40s   agent: Theek hai, toh 12,450 rupaye, Thursday, 17 December tak. Sahi hai?
-  27.80s  caller: Haan
-  28.20s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.
+   4.20s   agent: Ek second, please.   [holding line]
+   5.40s   agent: Main zaroor bataungi, lekin pehle verification zaroori hai. Apne loan account ke last 4 digits ya birth year bata dijiye.
+  13.40s  caller: Theek hai, 4821
+  14.60s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  24.20s  caller: Parson tak kar dunga
+  27.00s   agent: Ek second, please.   [holding line]
+  28.20s   agent: Theek hai, toh 12,450 rupaye, Thursday, 17 December tak. Sahi hai?
+  32.60s  caller: Haan
+  33.00s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

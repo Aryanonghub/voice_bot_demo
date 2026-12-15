@@ -8,6 +8,7 @@ outcome: PARTIAL_PROMISE, verified=True, amount=5000, date=2026-12-15, callback=
   16.40s  caller: Account ke last four 4821 hain
   18.80s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
   28.40s  caller: Abhi paanch hazaar aaj de sakta hoon, baaki pandrah January ko
-  32.80s   agent: Theek hai, toh 5,000 rupaye Tuesday, 15 December ko aur 7,450 rupaye Friday, 15 January ko. Sahi hai?
-  40.00s  caller: Haan theek hai
-  41.20s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.
+  34.00s   agent: Ek second, please.   [holding line]
+  35.20s   agent: Theek hai, toh 5,000 rupaye Tuesday, 15 December ko aur 7,450 rupaye Friday, 15 January ko. Sahi hai?
+  42.40s  caller: Haan theek hai
+  43.60s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

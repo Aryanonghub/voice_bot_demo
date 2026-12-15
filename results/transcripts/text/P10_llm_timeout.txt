@@ -9,6 +9,7 @@ outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-18, callback=
   19.41s  caller: 4821
   19.81s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
   29.41s  caller: Friday tak pay kar dunga
-  31.41s   agent: Theek hai, toh 12,450 rupaye, Friday, 18 December tak. Sahi hai?
-  35.81s  caller: Haan sahi hai
-  37.01s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.
+  32.61s   agent: Ek second, please.   [holding line]
+  33.81s   agent: Theek hai, toh 12,450 rupaye, Friday, 18 December tak. Sahi hai?
+  38.21s  caller: Haan sahi hai
+  39.41s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

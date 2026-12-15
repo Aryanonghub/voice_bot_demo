@@ -4,7 +4,7 @@ outcome: NO_RESPONSE, verified=False, amount=None, date=None, callback=None, ref
 
    0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
    7.60s  caller: Hello?
-   8.00s   agent: Kya meri baat Rohit Sharma ji se ho sakti hai?
-  12.00s  caller: (silent 10s)
-  17.00s   agent: Hello? Kya aap mujhe sun pa rahe hain?
-  25.20s   agent: Mujhe aapki awaaz nahi aa rahi, main baad mein call karungi. Dhanyavaad.
+   9.19s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  16.79s  caller: (silent 10s)
+  21.79s   agent: Hello? Kya aap mujhe sun pa rahe hain?
+  29.99s   agent: Mujhe aapki awaaz nahi aa rahi, main baad mein call karungi. Dhanyavaad.

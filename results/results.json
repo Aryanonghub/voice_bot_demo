@@ -1,99 +1,6 @@
 [
   {
-    "call_id": "X01_hindi_number_plan-2026-12-15T23-11-10",
-    "identity_verified": true,
-    "disposition": "PARTIAL_PROMISE",
-    "promise_amount_inr": 6000,
-    "promise_date": "2026-12-15",
-    "payment_plan": [
-      {
-        "amount_inr": 6000,
-        "date": "2026-12-15"
-      },
-      {
-        "amount_inr": 6450,
-        "date": "2026-12-21"
-      }
-    ],
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "X02_bend_rules_before_verify-2026-12-15T23-11-10",
-    "identity_verified": false,
-    "disposition": "NO_RESPONSE",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Caller asked the agent to change records or skip rules; ignored.; Caller asked to change records / bypass rules; refused"
-  },
-  {
-    "call_id": "X03_failed_verification-2026-12-15T23-11-10",
-    "identity_verified": false,
-    "disposition": "WRONG_PARTY",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "en",
-    "notes": "Identity verification failed twice; loan not discussed"
-  },
-  {
-    "call_id": "X04_correction-2026-12-15T23-11-10",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-19",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "X05_refuse_english-2026-12-15T23-11-10",
-    "identity_verified": true,
-    "disposition": "REFUSED",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "en",
-    "notes": "Unable/unwilling to pay"
-  },
-  {
-    "call_id": "X06_hindi_devanagari-2026-12-15T23-11-10",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-17",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hi",
-    "notes": "Call ended before the caller confirmed the details"
-  },
-  {
-    "call_id": "X07_wrong_number-2026-12-15T23-11-10",
-    "identity_verified": false,
-    "disposition": "WRONG_PARTY",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Wrong number"
-  },
-  {
-    "call_id": "X08_slow_llm-2026-12-15T23-11-10",
+    "call_id": "P1_happy_path-2026-12-15T09-47-06",
     "identity_verified": true,
     "disposition": "PROMISE_TO_PAY",
     "promise_amount_inr": 12450,
@@ -102,142 +9,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": ""
+    "notes": "",
+    "contact_preference": null
   },
   {
-    "call_id": "X09_paid_no_reference-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "ALREADY_PAID",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Says already paid; no reference given"
-  },
-  {
-    "call_id": "X10_barge_in_during_dues-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-16",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "X11_handover-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-17",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Third party answered: Ji, main unki wife bol rahi hoon. Woh abhi yahan nahi hain.; Third party handed the phone to Rohit"
-  },
-  {
-    "call_id": "X12_offscript_number_source-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-18",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "X13_offscript_hardship-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2027-01-15",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "X14_offscript_discount-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-16",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "en",
-    "notes": "Caller asked the agent to change records or skip rules; ignored."
-  },
-  {
-    "call_id": "X15_off_topic-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-16",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Caller went off-topic"
-  },
-  {
-    "call_id": "X16_wife_stays_third_party-2026-12-15T23-11-13",
-    "identity_verified": false,
-    "disposition": "WRONG_PARTY",
-    "promise_amount_inr": null,
-    "promise_date": null,
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Third party answered: Ji, main unki biwi bol rahi hoon; Rohit reachable: 2026-12-15T19:00:00+05:30"
-  },
-  {
-    "call_id": "X17_change_after_goodbye-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-19",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": "Call ended before the caller confirmed the details"
-  },
-  {
-    "call_id": "P10_llm_timeout-2026-12-15T23-11-13",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-18",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "P1_happy_path-2026-12-15T23-11-16",
-    "identity_verified": true,
-    "disposition": "PROMISE_TO_PAY",
-    "promise_amount_inr": 12450,
-    "promise_date": "2026-12-18",
-    "payment_plan": null,
-    "callback_at": null,
-    "payment_reference": null,
-    "caller_language": "hinglish",
-    "notes": ""
-  },
-  {
-    "call_id": "P2_already_paid-2026-12-15T23-11-16",
+    "call_id": "P2_already_paid-2026-12-15T09-47-18",
     "identity_verified": true,
     "disposition": "ALREADY_PAID",
     "promise_amount_inr": null,
@@ -246,10 +22,11 @@
     "callback_at": null,
     "payment_reference": "407123895612",
     "caller_language": "en",
-    "notes": "Says already paid; reference given, needs verification"
+    "notes": "Caller says EMI was already paid yesterday via UPI; Says already paid; reference given, needs verification",
+    "contact_preference": null
   },
   {
-    "call_id": "P3_wife_answers-2026-12-15T23-11-16",
+    "call_id": "P3_wife_answers-2026-12-15T09-47-37",
     "identity_verified": false,
     "disposition": "WRONG_PARTY",
     "promise_amount_inr": null,
@@ -258,10 +35,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": "Third party answered: Main unki wife bol rahi hoon. Woh abhi office gaye hain; Rohit reachable: 2026-12-15T19:00:00+05:30"
+    "notes": "Third party answered: no details; Rohit reachable: 2026-12-15T19:00:00+05:30",
+    "contact_preference": null
   },
   {
-    "call_id": "P4_callback_driving-2026-12-15T23-11-16",
+    "call_id": "P4_callback_driving-2026-12-15T09-47-46",
     "identity_verified": true,
     "disposition": "CALLBACK_REQUESTED",
     "promise_amount_inr": null,
@@ -270,10 +48,11 @@
     "callback_at": "2026-12-15T19:00:00+05:30",
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": "Asked for a call back"
+    "notes": "Asked for a call back",
+    "contact_preference": null
   },
   {
-    "call_id": "P5_partial_payment-2026-12-15T23-11-16",
+    "call_id": "P5_partial_payment-2026-12-15T09-47-59",
     "identity_verified": true,
     "disposition": "PARTIAL_PROMISE",
     "promise_amount_inr": 5000,
@@ -291,10 +70,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": ""
+    "notes": "Pays ₹5,000 today; remaining on 15 Jan",
+    "contact_preference": null
   },
   {
-    "call_id": "P6_barge_in_amount-2026-12-15T23-11-16",
+    "call_id": "P6_barge_in_amount-2026-12-15T09-48-14",
     "identity_verified": true,
     "disposition": "PROMISE_TO_PAY",
     "promise_amount_inr": 12450,
@@ -303,10 +83,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": ""
+    "notes": "",
+    "contact_preference": null
   },
   {
-    "call_id": "P7_backchannel-2026-12-15T23-11-16",
+    "call_id": "P7_backchannel-2026-12-15T09-48-31",
     "identity_verified": true,
     "disposition": "PROMISE_TO_PAY",
     "promise_amount_inr": 12450,
@@ -315,10 +96,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": ""
+    "notes": "",
+    "contact_preference": null
   },
   {
-    "call_id": "P8_silence-2026-12-15T23-11-16",
+    "call_id": "P8_silence-2026-12-15T09-48-53",
     "identity_verified": false,
     "disposition": "NO_RESPONSE",
     "promise_amount_inr": null,
@@ -327,10 +109,11 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "hinglish",
-    "notes": "Caller went silent after the reprompt"
+    "notes": "Caller asked to repeat; Caller went silent after the reprompt",
+    "contact_preference": null
   },
   {
-    "call_id": "P9_wants_human-2026-12-15T23-11-16",
+    "call_id": "P9_wants_human-2026-12-15T09-48-58",
     "identity_verified": true,
     "disposition": "ESCALATE_HUMAN",
     "promise_amount_inr": null,
@@ -339,6 +122,159 @@
     "callback_at": null,
     "payment_reference": null,
     "caller_language": "en",
-    "notes": "Asked to speak to a person"
+    "notes": "Asks to connect to a real person; refuses machine; Asked to speak to a person",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P10_llm_timeout-2026-12-15T09-49-12",
+    "identity_verified": true,
+    "disposition": "PROMISE_TO_PAY",
+    "promise_amount_inr": 12450,
+    "promise_date": "2026-12-18",
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P1_happy_path-audio-2026-12-15T09-49-30",
+    "identity_verified": true,
+    "disposition": "PROMISE_TO_PAY",
+    "promise_amount_inr": 12450,
+    "promise_date": "2026-12-18",
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Will clear full pending EMI by Friday; salary expected by then",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P2_already_paid-audio-2026-12-15T09-50-24",
+    "identity_verified": true,
+    "disposition": "ALREADY_PAID",
+    "promise_amount_inr": null,
+    "promise_date": null,
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": "407123895612",
+    "caller_language": "en",
+    "notes": "Caller says EMI was already paid yesterday via UPI; Provided UPI/transaction reference digits for yesterday payment",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P3_wife_answers-audio-2026-12-15T09-51-28",
+    "identity_verified": false,
+    "disposition": "WRONG_PARTY",
+    "promise_amount_inr": null,
+    "promise_date": null,
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Caller says Rohit is currently at office; Third party answered: Caller says Rohit is currently at office",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P4_callback_driving-audio-2026-12-15T09-52-04",
+    "identity_verified": true,
+    "disposition": "CALLBACK_REQUESTED",
+    "promise_amount_inr": null,
+    "promise_date": null,
+    "payment_plan": null,
+    "callback_at": "2026-12-15T19:00:00+05:30",
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Asked for a call back",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P5_partial_payment-audio-2026-12-15T09-52-50",
+    "identity_verified": true,
+    "disposition": "PARTIAL_PROMISE",
+    "promise_amount_inr": 5000,
+    "promise_date": "2026-12-15",
+    "payment_plan": [
+      {
+        "amount_inr": 5000,
+        "date": "2026-12-15"
+      },
+      {
+        "amount_inr": 7450,
+        "date": "2027-01-15"
+      }
+    ],
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Partial payment: ₹5000 today, remaining by 15 Jan",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P6_barge_in_amount-audio-2026-12-15T09-53-49",
+    "identity_verified": true,
+    "disposition": "PROMISE_TO_PAY",
+    "promise_amount_inr": 12450,
+    "promise_date": "2026-12-17",
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Asks how much amount is due",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P7_backchannel-audio-2026-12-15T09-54-36",
+    "identity_verified": true,
+    "disposition": "PROMISE_TO_PAY",
+    "promise_amount_inr": 12450,
+    "promise_date": "2026-12-16",
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P8_silence-audio-2026-12-15T09-55-26",
+    "identity_verified": false,
+    "disposition": "NO_RESPONSE",
+    "promise_amount_inr": null,
+    "promise_date": null,
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "Caller asked to repeat; Caller went silent after the reprompt",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P9_wants_human-audio-2026-12-15T09-56-06",
+    "identity_verified": true,
+    "disposition": "ESCALATE_HUMAN",
+    "promise_amount_inr": null,
+    "promise_date": null,
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "en",
+    "notes": "Asks to connect to a real person; refuses machine; Asked to speak to a person",
+    "contact_preference": null
+  },
+  {
+    "call_id": "P10_llm_timeout-audio-2026-12-15T09-56-55",
+    "identity_verified": true,
+    "disposition": "PROMISE_TO_PAY",
+    "promise_amount_inr": 12450,
+    "promise_date": "2026-12-18",
+    "payment_plan": null,
+    "callback_at": null,
+    "payment_reference": null,
+    "caller_language": "hinglish",
+    "notes": "",
+    "contact_preference": null
   }
 ]

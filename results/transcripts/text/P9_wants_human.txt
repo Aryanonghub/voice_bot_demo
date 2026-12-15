@@ -8,4 +8,5 @@ outcome: ESCALATE_HUMAN, verified=True, amount=None, date=None, callback=None, r
   18.00s  caller: Last four digits are 4821
   20.00s   agent: Thank you, Rohit. Your EMI of ₹12,450 that was due on 10 December is still pending. By when will you be able to pay it?
   30.00s  caller: I don't want to talk to a machine. Connect me to a real person.
-  35.60s   agent: Of course. I've noted your request, and a person from our team will call you back soon. Thank you, Rohit.
+  36.80s   agent: One moment, please.   [holding line]
+  38.00s   agent: Of course. I've noted your request, and a person from our team will call you back soon. Thank you, Rohit.

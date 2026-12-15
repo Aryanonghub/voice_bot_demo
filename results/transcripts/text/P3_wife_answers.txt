@@ -4,6 +4,8 @@ outcome: WRONG_PARTY, verified=False, amount=None, date=None, callback=None, ref
 
    0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
    7.60s  caller: Main unki wife bol rahi hoon. Woh abhi office gaye hain
-  12.00s   agent: Koi baat nahi. Main Sahyog Finance se Rohit Sharma ji ke liye ek personal matter ke baare mein call kar rahi thi. Unse kab baat ho sakti hai?
-  23.20s  caller: Shaam ko ghar aa jayenge, saat baje ke baad
-  26.80s   agent: Dhanyavaad, main tab dobara call kar lungi. Aapka din shubh ho.
+  13.20s   agent: Ek second, please.   [holding line]
+  14.40s   agent: Koi baat nahi. Main Sahyog Finance se Rohit Sharma ji ke liye ek personal matter ke baare mein call kar rahi thi. Unse kab baat ho sakti hai?
+  25.60s  caller: Shaam ko ghar aa jayenge, saat baje ke baad
+  30.40s   agent: Ek second, please.   [holding line]
+  31.60s   agent: Dhanyavaad, main tab dobara call kar lungi. Aapka din shubh ho.

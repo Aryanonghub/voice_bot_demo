@@ -1,0 +1,16 @@
+P7_backchannel (audio mode): PASS
+Rohit verifies, then says "haan... haan" while the agent explains the dues
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-16, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.28s  caller: haan bolo, main rohit
+   9.24s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  18.04s  caller: unnis sau ikyaanve,
+  18.96s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  20.54s  caller: haan haan.   [backchannel, ignored]
+  20.62s  system: heard 'haan' over the agent: backchannel, kept talking
+  31.50s  caller: kal tak kar dunga.
+  32.82s   agent: Hmm, achha.   [holding line]
+  34.14s   agent: Theek hai, toh 12,450 rupaye, Wednesday, 16 December tak. Sahi hai?
+  42.26s  caller: ji sahi hai.
+  43.18s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

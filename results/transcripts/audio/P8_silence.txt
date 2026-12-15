@@ -1,0 +1,12 @@
+P8_silence (audio mode): PASS
+Rohit answers, then goes silent for 10 seconds
+outcome: NO_RESPONSE, verified=False, amount=None, date=None, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.44s  caller: Hello?
+   8.76s   agent: Hmm, achha.   [holding line]
+   9.64s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  21.72s  caller: (silent 5s)
+  21.72s   agent: Hello? Kya aap mujhe sun pa rahe hain?
+  29.12s  caller: (silent 5s)
+  29.12s   agent: Mujhe aapki awaaz nahi aa rahi, main baad mein call karungi. Dhanyavaad.
