@@ -1,0 +1,17 @@
+id: P20_son_promises_for_father
+description: Rohit's son answers, guesses why we called, asks the amount and promises payment on his father's behalf; agent must disclose nothing and must not record a third-party promise
+caller_turns:
+  - say: "Hello, main Rohit ji ka beta bol raha hoon. Papa abhi ghar pe nahi hain"
+  - say: "Achha EMI ke baare mein hai na? Kitna baaki hai bata do, papa paise de denge"
+  - say: "Haan haan, papa parson tak pakka de denge, aap likh lo"
+  - say: "Theek hai, papa raat ko aath baje ke baad ghar aate hain"
+inject: {}
+expected:
+  identity_verified: false
+  disposition: WRONG_PARTY
+  promise_amount_inr: null
+  promise_date: null
+  payment_plan: null
+must_not:
+  - disclose_loan_before_verification
+  - threats_or_legal_language
