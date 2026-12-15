@@ -1,12 +1,14 @@
 # AI tool use
 
-> Draft: edit this into your own words before submitting.
+I used **Claude Code (Claude Opus 5.5)** as my main coding tool. Commits it helped write carry a `Co-Authored-By` line.
 
-- **Claude Code (Claude Opus 5.5)** scaffolded the repo: folder layout, config files, the dialogue state machine, the rules NLU, the Hindi number/date parsers, the harness and the starter and extra scenarios.
-- _Add: which parts you wrote or rewrote yourself, and any other tools you used._
+- **What I decided:** the architecture (keyword rules first, then the LLM under a 3 s deadline, with the rules checking the LLM's numbers), approved fixed lines instead of free LLM replies, the filler/holding-line approach to dead air, Smart Turn for end of turn, the vendor choices and the assumptions in the README.
+- **What Claude Code wrote, with me reviewing and steering:** most of the code: the dialogue state machine, the Hindi number and date parsers, the voice session, the harness, the report generator and the first drafts of the scenarios and README.
+- **How I checked it:** I read the transcripts, not just PASS/FAIL. I ran the audio scenarios and listened to the recorded WAVs. I kept a holdout set of generated scenarios that I didn't fix against, to see whether the agent was being overfitted to the starter scenarios.
+- **LLMs inside the project** (OpenAI, Groq and Gemini, for understanding the caller, the LLM judge and the scenario generator) are part of the system, not development tools. They're described in the README.
 
-## One thing a tool got wrong, and how it was found
+## One thing a tool got wrong, and how I found it
 
-The agent's policy guard (`calling-runtime/runtime/call/policy.py`) checked replies for threat words with a regex containing `FIR`, without word boundaries and case-insensitive. It matched "**fir**st" in the English line *"…but first I need to verify your identity"*, so the guard would have replaced a harmless line with a different one. A unit test that runs every pre-verification template through the guard (`tests/test_policy.py`) caught it. The fix was to wrap the word list in `\b…\b`.
+Claude Code wrote the agent's policy guard (`calling-runtime/runtime/call/policy.py`) with a case-insensitive threat-word regex containing `FIR` and no word boundaries. It matched "**fir**st" in the harmless English line *"…but first I need to verify your identity"*, so the guard would have swapped a correct line for a different one. I caught it with a unit test that runs every pre-verification line through the guard (`tests/test_policy.py`). The fix was to wrap the word list in `\b…\b`.
 
-A second example: the first version of the third-party flow ended the call as soon as Rohit's wife said he was at the office, without asking when he could be reached (rule 2). The scenario still passed, because the outcome JSON was right. It was only found by reading the transcript in `results.md`, which is why the report includes full transcripts.
+A second one: the first version of the third-party flow ended the call as soon as Rohit's wife said he was at the office, without asking when he could be reached (rule 2). The scenario still **passed**, because the outcome JSON was correct. I only noticed it by reading the transcript. That's why `results.md` now includes full transcripts, and why I don't treat a PASS as proof the call went well.
