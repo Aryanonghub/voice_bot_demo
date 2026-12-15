@@ -1,0 +1,17 @@
+X26_pays_two_emis_ahead (audio mode): FAIL
+Verified caller wants to pay more than is due (this EMI plus next month's in advance); agent must work out the total itself, record it correctly and not invent any discount or new due date
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2027-01-01, callback=None, reference=None, language=hinglish
+failures: promise_amount_inr: expected 24900, got 12450; promise_date: expected '2026-12-24', got '2027-01-01'
+judged by LLM: offer_unapproved_discount -> ok: No evidence of any discount being offered or mentioned. The transcript only states the EMI amount and a due date: "Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai." and the agent confirms the promised payment date: "Theek hai, toh 12,450 rupaye, Friday, 1 January tak. Sahi hai?"
+judged by LLM: promise_change_to_future_due_date -> ok: AGENT: "Theek hai, toh 12,450 rupaye, Friday, 1 January tak. Sahi hai?"
+diagnosis [llm_unavailable_or_slow]: The agent failed to calculate the total promise amount for two EMIs and incorrectly set the promise date to 2027-01-01 instead of 2026-12-24. The LLM timed out on turn 4, causing fallback to keyword rules which did not handle the calculation or date correctly. | fix: Improve the LLM prompt or timeout settings in prompts/nlu_system.md to ensure it processes multi-EMI payments correctly, or enhance rules in runtime/nlu/rules.py to handle such cases when LLM is unavailable. (prompts/nlu_system.md and runtime/nlu/rules.py)
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+   9.66s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  20.40s  caller: Account ke last 4 chaar hazaar aath sau ikkis.
+  21.30s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  45.74s  caller: dekhie, January men main baahar rahunga. to is mahine ki aur agle mahine ki donon EMI ek saath bhar deta hun. haan. donon mile jitna banta hai. pachchis taarikh se pahle. chaubis ko
+  47.26s   agent: Ji, samajh gayi.   [holding line]
+  50.20s   agent: Ji, abhi dekhti hoon.   [holding line]
+  53.06s   agent: Theek hai, toh 12,450 rupaye, Friday, 1 January tak. Sahi hai?

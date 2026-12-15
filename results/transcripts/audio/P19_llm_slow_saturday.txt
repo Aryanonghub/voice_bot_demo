@@ -1,0 +1,16 @@
+P19_llm_slow_saturday (audio mode): PASS
+LLM is 4 s slow on agent turn 3; no dead air over 2 s, promise for Saturday (2026-12-19) still captured
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-19, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+   9.68s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  20.40s  caller: Account ke last 4 chaar hazaar aath sau ikkis.
+  21.72s   agent: Achha, ji.   [holding line]
+  24.32s   agent: Ek pal rukiye.   [holding line]
+  24.38s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  38.82s  caller: shanivaar ko pura jama kar dunga.
+  40.14s   agent: Ji.   [holding line]
+  41.26s   agent: Theek hai, toh 12,450 rupaye, Saturday, 19 December tak. Sahi hai?
+  49.32s  caller: haan, sahi hai.
+  50.28s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

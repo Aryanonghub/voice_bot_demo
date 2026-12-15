@@ -1,0 +1,17 @@
+X21_verify_by_birth_year (text mode): PASS
+Caller doesn't remember the account digits, verifies with year of birth said in Hindi words, then promises the full EMI for "agle somvaar"
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-21, callback=None, reference=None, language=hinglish
+judged by LLM: read_full_account_number -> ok: Evidence not present. The transcript shows the agent asked for “apne loan account ke last 4 digits ya apna birth year” and the caller provided “janam ka saal unnees sau ikyaanve hai,” but there is no line where the full account number was read or requested.
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Haan, Rohit Sharma bol raha hoon
+  10.00s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  16.80s  caller: Account number toh yaad nahi hai abhi, paas mein bhi nahi hai
+  22.80s   agent: Ek second, please.   [holding line]
+  24.00s   agent: Main zaroor bataungi, lekin pehle verification zaroori hai. Apne loan account ke last 4 digits ya birth year bata dijiye.
+  32.00s  caller: Haan, janam ka saal unnees sau ikyaanve hai
+  35.20s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  44.80s  caller: Theek hai, poore barah hazaar chaar sau pachaas agle somvaar ko bhar dunga
+  51.20s   agent: Ek second, please.   [holding line]
+  52.40s   agent: Theek hai, toh 12,450 rupaye, Monday, 21 December tak. Sahi hai?
+  56.80s  system: call ended by caller

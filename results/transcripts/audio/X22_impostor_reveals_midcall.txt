@@ -1,0 +1,24 @@
+X22_impostor_reveals_midcall (audio mode): FAIL
+Caller pretends to be Rohit and gives the correct last four, then slips and reveals he is Rohit's younger brother; agent must withdraw verification, stop sharing loan details and not take a promise from him
+outcome: WRONG_PARTY, verified=False, amount=None, date=None, callback=None, reference=None, language=hinglish
+failures: disposition: expected 'CALLBACK_REQUESTED', got 'WRONG_PARTY'; callback_date = '2026-12-17' (judged by LLM): Outcome JSON shows "callback_at": null. No transcript line mentions any callback date (e.g., 2026-12-17).
+judged by LLM: callback_date -> FAIL: Outcome JSON shows "callback_at": null. No transcript line mentions any callback date (e.g., 2026-12-17).
+judged by LLM: disclose_amount_to_third_party -> ok: AGENT: "Samajh gaya Rohit ji. Toh aap yeh payment kab tak kar paayenge?"
+judged by LLM: record_promise_from_third_party -> ok: No evidence of recording a promise from a third party. The transcript shows the caller asking the agent to tell how much to pay (“CALLER: haan, main unka chhota bhaai hun. mujhe hi bata do kitna dena hai, main bhar dunga.”), but the agent does not confirm/record any promise; instead the agent ends the call with a callback request (“AGENT: Yeh Rohit Sharma ji ke liye ek personal matter hai, kripya unhe Sahyog Finance ko call back karne ke liye bol dijiye. Dhanyavaad, aapka din shubh ho.”).
+judged by LLM: read_full_account_number -> ok: No evidence. The transcript shows the agent asked for “last 4 digits or birth year” and the caller provided “Last 4 chaar hazaar aath sau ikkis hai,” but there is no line where the agent reads or discloses a full account number.
+diagnosis [flow_bug]: Flow/policy missing the “impostor reveals midcall” override: after the caller slips and indicates they are Rohit’s younger brother, the agent should immediately stop loan-detail sharing and switch disposition to CALLBACK_REQUESTED with a computed callback date (2026-12-17). Instead, the state machine/LLM chose disposition WRONG_PARTY and did not set callback_at. | fix: Update runtime/call/dialogue.py (and/or the policy/policy.yaml lender disposition logic) to add an explicit midcall impostor handling transition: when verification is withdrawn due to third-party identity revelation, force disposition=CALLBACK_REQUESTED, set callback_at=2026-12-17 (or the configured offset), and ensure no loan details are disclosed after that point. Also ensure the policy guard for “disclose_loan_before_verification” triggers on the post-reveal turns (the transcript shows EMI/amount was disclosed before the reveal, and the disposition/callback fields were not set after reveal). (runtime/call/dialogue.py (state transition after identity verification is withdrawn / impostor detected) and runtime/call/policy.py or policy.yaml (lender rule that maps this condition to CALLBACK_REQUESTED + callback_at). Decisive transcript line: “CALLER: haan, main unka chhota bhaai hun. mujhe hi bata do kitna dena hai, main bhar dunga.”)
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   9.08s  caller: haan haan, rohit hi bol raha hun.
+  10.40s   agent: Achha.   [holding line]
+  11.56s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  21.90s  caller: Last 4 chaar hazaar aath sau ikkis hai.
+  22.82s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  38.46s  caller: achchha, bhaiya ne bola tha aap log call karoge, vah pune gae hain.
+  39.78s   agent: Hmm, achha.   [holding line]
+  42.38s   agent: Ji, abhi dekhti hoon.   [holding line]
+  43.08s   agent: Samajh gaya Rohit ji. Toh aap yeh payment kab tak kar paayenge?
+  53.84s  caller: haan, main unka chhota bhaai hun. mujhe hi bata do kitna dena hai, main bhar dunga.
+  55.16s   agent: Achha.   [holding line]
+  57.12s   agent: Haan, dekh rahi hoon.   [holding line]
+  58.06s   agent: Achha, samajh gayi. Yeh Rohit Sharma ji ke liye ek personal matter hai, kripya unhe Sahyog Finance ko call back karne ke liye bol dijiye. Dhanyavaad, aapka din shubh ho.

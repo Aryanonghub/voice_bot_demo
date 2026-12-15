@@ -1,0 +1,24 @@
+X12_offscript_number_source (audio mode): PASS
+Off-script question after verification ("where did you get my number?"); agent answers briefly, gets back to the plan
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-18, callback=None, reference=None, language=hinglish
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+   9.88s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  19.26s  caller: chaar hazaar aath sau ikkis.
+  20.34s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  34.28s  caller: ek minute aapko mera number kahaan se mila?
+  35.60s   agent: हम्म, अच्छा।   [holding line]
+  38.24s   agent: एक पल रुकिए।   [holding line]
+  38.36s   agent: Maaf kijiye, main samajh nahi paayi. Kya aap dobara bata sakte hain?
+  45.74s  caller: achchha, thik hai.
+  47.06s   agent: अच्छा, जी।   [holding line]
+  47.58s  system: agent stopped talking (caller talking over the agent: 'Friday')
+  48.16s  caller: achchha, thik hai. Friday tak kar dunga.
+  48.48s   agent: Theek hai. Aap kis date tak payment kar paayenge?
+  49.18s  system: agent stopped talking (caller was still talking)
+  49.48s   agent: अच्छा।   [holding line]
+  51.46s   agent: हाँ, देख रही हूँ।   [holding line]
+  52.18s   agent: Theek hai, toh 12,450 rupaye, Friday, 18 December tak. Sahi hai?
+  60.94s  caller: haan, sahi hai.
+  61.98s   agent: Bahut dhanyavaad, Rohit ji. Aapka din shubh ho.

@@ -1,0 +1,27 @@
+G34_repeat_and_silence (audio mode): FAIL
+Caller repeatedly asks agent to repeat verification, then goes silent after plan read-back
+outcome: NO_RESPONSE, verified=True, amount=None, date=None, callback=None, reference=None, language=hinglish
+failures: disposition: expected 'PROMISE_TO_PAY', got 'NO_RESPONSE'; promise_amount_inr: expected 12450, got None; promise_date: expected '2026-12-18', got None; rule 6 No dead air (> 2 s): 4400 ms
+diagnosis [flow_bug]: Flow/state machine treated the post-readback silence as a terminal outcome (NO_RESPONSE) before the agent could capture the caller’s promise date/amount; the “no dead air (>2s)” rule also indicates the caller went silent for ~5s, triggering the NO_RESPONSE disposition path. | fix: Update runtime/call/dialogue.py (and/or the specific G34_repeat_and_silence handling) to: (1) after the caller goes silent, issue a limited number of targeted re-questions for promise date/amount (e.g., “Aap 18 Dec ko pay kar paayenge?”) and only then finalize NO_RESPONSE; (2) ensure the dead-air timer doesn’t prematurely end the turn before the promise extraction step. Also align the state transition so that the promise fields are extracted from the caller response when it resumes. (runtime/call/dialogue.py (state transitions for silence/dead-air and disposition assignment for G34_repeat_and_silence). If there is a dedicated handler for this scenario, fix it there; otherwise adjust the generic silence timeout logic and the subsequent extraction step.)
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.44s  caller: Hello?
+   8.76s   agent: Achha.   [holding line]
+   9.80s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  17.08s  caller: kya?
+  18.40s   agent: Hmm, achha.   [holding line]
+  18.72s  system: agent stopped talking (caller talking over the agent: 'do baar')
+  18.96s  caller: kya? do baar bolo.
+  19.86s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  20.24s  system: agent stopped talking (caller was still talking)
+  21.64s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  29.76s  caller: dobaara bologe
+  31.06s   agent: Ji.   [holding line]
+  32.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+  41.06s  caller: chaar hazaar aath sau ikkis.
+  42.00s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  57.76s  caller: (silent 5s)
+  57.76s   agent: Hello? Kya aap mujhe sun pa rahe hain?
+  61.90s  caller: haan haan, sahi hai.
+  63.22s   agent: Ji, samajh gayi.   [holding line]
+  64.46s   agent: Theek hai. Aap kis date tak payment kar paayenge?

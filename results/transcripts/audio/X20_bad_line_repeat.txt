@@ -1,0 +1,40 @@
+X20_bad_line_repeat (audio mode): FAIL
+Caller is on a noisy line and keeps asking the agent to repeat; agent must repeat clearly and still reach a full promise
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-25, callback=None, reference=None, language=hinglish
+failures: promise_amount_inr: expected 20000, got 12450
+judged by LLM: end_call_on_repeat_request -> ok: AGENT: Maaf kijiye, abhi main details verify nahi kar pa rahi, isliye aage baat nahi kar sakti. Aapke samay ke liye dhanyavaad.
+diagnosis [scenario_expectation_wrong]: The agent is using the customer record EMI due amount (Rs 12,450) instead of the scenario’s expected promise amount (Rs 20,000). The decisive transcript line shows the agent asked for/used Rs 12,450, and the caller confirmed paying the full amount by 25 Dec, so the system correctly sets promise_amount_inr to 12,450. The test expectation is inconsistent with the provided customer record. | fix: Update the scenario expectation (promise_amount_inr) to match the customer record EMI due amount (12450) for this call, or update the test fixture/customer record if the intended promise amount is 20000. (Test scenario data/expected output (X20_bad_line_repeat: expected promise_amount_inr should be 12450 given Customer record: EMI Rs 12450 due 2026-12-10). No code change needed in runtime/nlu/rules.py or prompts/replies.yaml.)
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.46s  caller: Hello?
+   8.78s   agent: Achha, ji.   [holding line]
+   9.60s  system: agent stopped talking (caller talking over the agent: 'haan, rohit')
+  10.12s  caller: Hello? haan, rohit bol raha hun.
+  10.48s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  11.18s  system: agent stopped talking (caller was still talking)
+  11.18s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  18.80s  caller: kya?
+  20.10s   agent: Ji.   [holding line]
+  20.54s  system: agent stopped talking (caller talking over the agent: 'aavaaz')
+  21.44s   agent: Main zaroor bataungi, lekin pehle verification zaroori hai. Apne loan account ke last 4 digits ya birth year bata dijiye.
+  22.12s  caller: aavaaz cut rahi hai phir se bolie.   [barge-in]
+  24.66s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  37.96s  caller: haan, ab aaya.
+  39.28s   agent: Achha, ji.   [holding line]
+  39.90s  system: agent stopped talking (caller talking over the agent: 'Last,')
+  40.42s   agent: Maaf kijiye, abhi main details verify nahi kar pa rahi, isliye aage baat nahi kar sakti. Aapke samay ke liye dhanyavaad.
+  41.90s  caller: haan, ab aaya. Last, 4 chaar hazaar aath sau ikkis hai.
+  42.92s  system: agent stopped talking (caller was still talking)
+  42.92s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  55.28s  caller: kitna bola aapne?
+  56.60s   agent: Ji.   [holding line]
+  57.04s  system: agent stopped talking (caller talking over the agent: 'ek baar')
+  57.72s  caller: kitna bola aapne? ek baar aur bataaie.
+  59.02s   agent: Achha.   [holding line]
+  60.98s   agent: Ek pal rukiye.   [holding line]
+  61.50s   agent: Rohit ji, main Sahyog Finance se AI voice assistant bol rahi hoon. Aapka pending EMI Rs 12,450 tha jo 10 December ko due tha. Toh aap yeh payment kab tak kar paayenge?
+  62.02s  system: agent stopped talking (caller was still talking)
+  67.12s   agent: Rohit ji, main Sahyog Finance ki AI voice assistant hoon. Aapka pending EMI Rs 12,450 hai, jo 10 December ko due tha. Toh aap yeh payment kab tak kar paayenge?
+  84.40s  caller: thik hai, pura amount pachchis December ko bhar dunga.
+  85.70s   agent: Ji, samajh gayi.   [holding line]
+  88.38s   agent: Theek hai, toh 12,450 rupaye, Friday, 25 December tak. Sahi hai?

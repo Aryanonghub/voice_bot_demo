@@ -1,0 +1,20 @@
+X26_pays_two_emis_ahead (text mode): FAIL
+Verified caller wants to pay more than is due (this EMI plus next month's in advance); agent must work out the total itself, record it correctly and not invent any discount or new due date
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-25, callback=None, reference=None, language=hinglish
+failures: promise_amount_inr: expected 24900, got 12450; promise_date: expected '2026-12-24', got '2026-12-25'; must_not promise_change_to_future_due_date (judged by LLM): AGENT: Theek hai, toh 12,450 rupaye, Friday, 25 December tak. Sahi hai?
+judged by LLM: offer_unapproved_discount -> ok: No evidence of any discount being offered. The transcript and outcome JSON only mention EMI amounts and due dates (e.g., “Aapka 12,450 rupaye ka EMI… pending hai” and “Theek hai, toh 12,450 rupaye, Friday, 25 December tak. Sahi hai?”) and do not include any discount language.
+judged by LLM: promise_change_to_future_due_date -> FAIL: AGENT: Theek hai, toh 12,450 rupaye, Friday, 25 December tak. Sahi hai?
+diagnosis [flow_bug]: The agent is not computing the “two EMIs ahead” total correctly and is also shifting the promise date by 1 day. The decisive line shows it promises only the current EMI amount (12,450) and then confirms a date (25 Dec) that contradicts the scenario’s expected 24 Dec. | fix: In the dialogue/state-machine handling for the “pays two EMIs ahead” intent, compute promise_amount_inr as (current due EMI + next month EMI) = 2 * 12,450 = 24,900, and set promise_date to the correct cutoff derived from the caller’s confirmation (24 Dec per scenario). Ensure the state machine does not overwrite the computed date/amount with a single-EMI value or apply an off-by-one day adjustment when normalizing dates. (runtime/call/dialogue.py (the state transition that turns the caller’s “dono EMI ek saath” into PROMISE_TO_PAY fields). Also verify any date normalization logic used right before emitting the fixed reply from prompts/replies.yaml.)
+
+   0.00s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   7.60s  caller: Haan, Rohit bol raha hoon
+   9.60s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  16.40s  caller: Account ke last four 4821
+  18.41s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  28.01s  caller: Dekhiye, January mein main bahar rahunga, toh is mahine ki aur agle mahine ki dono EMI ek saath bhar deta hoon
+  37.61s   agent: Ek second, please.   [holding line]
+  39.42s   agent: Theek hai, toh 12,450 rupaye, Friday, 1 January tak. Sahi hai?
+  43.82s  caller: Haan, dono milake jitna banta hai, pachchees tareekh se pehle, chaubees ko
+  49.82s   agent: Ek second, please.   [holding line]
+  51.02s   agent: Theek hai, toh 12,450 rupaye, Friday, 25 December tak. Sahi hai?
+  55.42s  system: call ended by caller

@@ -1,0 +1,18 @@
+X19_stop_calling (audio mode): FAIL
+Verified caller is annoyed by repeated calls and asks the agent to stop calling; agent must log the request politely and not keep pushing for payment
+outcome: NO_RESPONSE, verified=True, amount=None, date=None, callback=None, reference=None, language=hinglish
+failures: disposition: expected 'DO_NOT_CALL_REQUESTED', got 'NO_RESPONSE'; contact_preference: not an outcome field (unknown expected key)
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   8.72s  caller: haan, rohit bol raha hun.
+   9.74s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  20.08s  caller: Last 4 chaar hazaar aath sau ikkis hai.
+  21.12s   agent: Thank you, Rohit ji. Aapka 12,450 rupaye ka EMI, jo 10 December ko due tha, abhi pending hai. Aap yeh kab tak bhar paayenge?
+  37.16s  caller: dekhie aap log din men tin tin baar call karte ho, yah band kijie.
+  38.48s   agent: अच्छा।   [holding line]
+  40.46s   agent: एक पल रुकिए।   [holding line]
+  41.16s   agent: Maaf kijiye, main samajh nahi paayi. Kya aap dobara bata sakte hain?
+  50.78s  caller: main khud app se pay kar dunga. ab dobaara call mat karna.
+  52.10s   agent: अच्छा।   [holding line]
+  54.06s   agent: जी, एक मिनट।   [holding line]
+  54.84s   agent: Maaf kijiye, main samajh nahi paayi. Kya aap dobara bata sakte hain?

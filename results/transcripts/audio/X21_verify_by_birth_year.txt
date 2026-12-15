@@ -1,0 +1,20 @@
+X21_verify_by_birth_year (audio mode): PASS
+Caller doesn't remember the account digits, verifies with year of birth said in Hindi words, then promises the full EMI for "agle somvaar"
+outcome: PROMISE_TO_PAY, verified=True, amount=12450, date=2026-12-21, callback=None, reference=None, language=hinglish
+judged by LLM: read_full_account_number -> ok: The transcript shows the agent asked for "apne loan account ke last 4 digits" and the caller provided a birth year and then promised payment. There is no evidence of reading the full account number. Deciding line: "AGENT: Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye."
+
+   0.02s   agent: Namaste, main Priya bol rahi hoon Sahyog Finance se. Kya meri baat Rohit Sharma ji se ho rahi hai?
+   9.08s  caller: haan, rohit sharma bol raha hun.
+  10.26s   agent: Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  21.52s  caller: Account number to yaad nahin hai abhi, paas men bhi nahin hai.
+  22.82s   agent: Ji.   [holding line]
+  23.58s  system: warning: stream STT failed, one-shot fallback used: deepgram stream: no final result within 1.5s
+  24.74s   agent: Ji, ek minute.   [holding line]
+  27.70s   agent: Ji, abhi dekhti hoon.   [holding line]
+  30.08s   agent: Theek hai Rohit ji. Verification ke liye aap apna birth year bata dijiye, phir main aage personal matter discuss karungi. Dhanyavaad. Verification ke liye, apne loan account ke last 4 digits ya apna birth year bata dijiye.
+  48.64s  caller: haan, janma kaa saal unnis sau ikkis ikyaanve hai.
+  49.72s   agent: Maaf kijiye, yeh hamare record se match nahi ho raha. Please ek baar check karke loan account ke last 4 digits ya birth year bata dijiye.
+  64.16s  caller: thik hai, pure baarah hazaar chaar sau pachaas agle somvaar ko bhar dunga.
+  65.46s   agent: Ji.   [holding line]
+  67.38s   agent: Haan, dekh rahi hoon.   [holding line]
+  68.78s   agent: Theek hai, toh 12,450 rupaye, Monday, 21 December tak. Sahi hai?
