@@ -34,6 +34,7 @@ from dotenv import load_dotenv
 from runtime.config import load_config
 from runtime.call.pipeline import make_nlu
 from harness.judge import diagnose
+from harness import summary
 from harness.report import write_report
 from harness.runners.text import run_text
 from harness import ui
@@ -156,6 +157,10 @@ def main() -> int:
     rows = [(m, sum(r["passed"] for r in results if r["mode"] == m), sum(r["mode"] == m for r in results))
             for m in modes]
     ui.summary(rows, args.out, str(Path(args.out).parent / "transcripts") + "/")
+    # cost and latency per service, once, after all modes have run
+    from harness.report import _git_hash
+    print()
+    print(summary.render(summary.compute(results, cfg.settings, git=_git_hash())))
     return 0 if all(r["passed"] for r in results) else 1
 
 
