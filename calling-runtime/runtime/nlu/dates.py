@@ -69,11 +69,39 @@ def _small_number(tok: str) -> int | None:
     return int(v) if v is not None else None
 
 
+_EMI_COUNT = re.compile(
+    r"\b(dono|donon|both|do|two|teen|three|2|3)\s+(emi|emis|kisht|kishte|kishtein|installments?|mahine ki emi)\b"
+    r"|\b(is|iss|this)\s+(mahine|month)('s)?\s+(ki|ka|ke)?\s*(aur|and|or|plus)\s+(agle|next)\s+(mahine|month)"
+    r"|\bagle\s+mahine\s+ki\s+(emi\s+)?bhi\b|\bnext month'?s?\s+(emi\s+)?(too|as well|also)\b|दोनों\s+(emi|किश्त)")
+
+
+def emi_count(text: str) -> int:
+    """How many EMIs the caller says they will pay together: "dono EMI", "is mahine ki aur agle mahine ki",
+    "two EMIs", "teen kisht" -> 2 / 3. 1 when nothing like that is said."""
+    m = _EMI_COUNT.search(text.lower())
+    if not m:
+        return 1
+    return 3 if re.search(r"\b(teen|three|3)\b", m.group(0)) else 2
+
+
+def mentions_day(text: str) -> bool:
+    """Does the sentence name a day, not just a month? "January mein bahar rahunga" names no day, so a
+    date the LLM puts on it (1 January) is a guess."""
+    t = text.lower()
+    if re.search(r"\d", t) or _MONTH_END.search(t):
+        return True
+    for tok in _TOKEN.findall(t):
+        n = _small_number(tok) if tok != "ek" else None
+        if (n and 1 <= n <= 31) or tok in _RELATIVE or _spell(tok) in _WEEKDAY_OF:
+            return True
+    return False
+
+
 def mentions_numbers(text: str) -> bool:
     """Does this sentence say any number or date at all (digits, Hindi/English number words, weekdays,
     months, kal/parson/aaj)? Used to stop the LLM copying amounts, dates or digits from earlier turns."""
     t = text.lower()
-    if re.search(r"\d", t):
+    if re.search(r"\d", t) or emi_count(t) > 1:
         return True
     for tok in _TOKEN.findall(t):
         if tok == "ek":                        # "ek minute", "ek baar": too common to count on its own
@@ -91,6 +119,7 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
     t = text.lower()
     toks = _TOKEN.findall(t)
     out: list[dt.date] = []
+    bounds: list[dt.date] = []
     i = 0
     while i < len(toks):
         tok = toks[i]
@@ -114,7 +143,10 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
             continue
         # "agle mahine pandrah (tarikh) ko", "next month 15th", "15th of next month" → that day next month
         nm = (today.month % 12) + 1, today.year + (today.month == 12)
-        if n and 1 <= n <= 31 and re.search(r"(agle|next|अगले)\s+(mahine|month|महीने)", t):
+        # ("ek saath" = together, "do" = give: not day numbers unless "tarikh"/"ko" follows)
+        near = " ".join(toks[max(0, i - 4):i + 5])     # "agle mahine" must be next to the day number
+        if (n and 1 <= n <= 31 and re.search(r"(agle|next|अगले)\s+(mahine|month|महीने)", near)
+                and (tok not in ("ek", "do") or nxt in ("tarikh", "tareekh", "taarikh", "ko"))):
             try:
                 out.append(dt.date(nm[1], nm[0], n))
                 i += 1
@@ -122,12 +154,19 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
             except ValueError:
                 pass
         # "18 tarikh" → that day this month, or next month if already past
-        if n and 1 <= n <= 31 and nxt in ("tarikh", "taarikh", "tareekh", "तारीख", "तारीख़", "th", "st", "nd", "rd"):
+        # "chaubees ko" (on the 24th): a bare day number followed by "ko" is a date like "24 tarikh"
+        if n and 1 <= n <= 31 and (nxt in ("tarikh", "taarikh", "tareekh", "तारीख", "तारीख़", "th", "st", "nd", "rd")
+                                   or (nxt == "ko" and tok != "ek")):
             month, year = today.month, today.year
             if n < today.day:
                 month, year = (1, year + 1) if month == 12 else (month + 1, year)
             try:
-                out.append(dt.date(year, month, n))
+                d = dt.date(year, month, n)
+                after = toks[i + 2:i + 4]
+                if (after[:1] == ["se"] and after[1:2] and after[1] in ("pehle", "pahle", "phle", "pehley", "पहले")) \
+                        or after[:1] == ["before"] or prv == "before":
+                    bounds.append(d)          # "pachchees tareekh se pehle": a deadline, not the day itself
+                out.append(d)
             except ValueError:
                 pass
             i += 2
@@ -150,6 +189,9 @@ def find_dates(text: str, today: dt.date) -> list[dt.date]:
     if _MONTH_END.search(t):
         nm = dt.date(today.year + (today.month == 12), today.month % 12 + 1, 1)
         out.append(nm - dt.timedelta(days=1))
+    # "25 se pehle, chaubees ko": when a day is also named, the "before" date is only the deadline
+    if bounds and any(d not in bounds for d in out):
+        out = [d for d in out if d not in bounds]
     # "Friday, 18 December" names one date twice
     return [d for k, d in enumerate(out) if k == 0 or d != out[k - 1]]
 
