@@ -106,4 +106,5 @@ pricing:
   # TTS: edge-tts has no price (free, unofficial).
   stt_usd_per_min: 0.0077
   tts_usd_per_1k_chars: 0.0
+  tts_production_usd_per_1k_chars: null   # a priced production TTS, per 1k characters; null = not assumed
   usd_to_inr: 85.0

@@ -81,6 +81,8 @@ def run_text(scn: Scenario, cfg: Config, nlu, runs_dir: Path) -> dict:
         "turn_latencies_ms": [round(t.latency_ms) for t in log.agent_turns if t.latency_ms is not None and t.kind == "reply"],
         "nlu_ms": [round(t.nlu_ms) for t in log.agent_turns if t.nlu_ms is not None],
         "nlu_sources": [t.nlu_source for t in log.agent_turns if t.nlu_source],
+        "nlu_llm_ms": [round(t.nlu_ms) for t in log.agent_turns
+                       if t.nlu_ms is not None and (t.nlu_source or "").startswith("llm")],
         "nlu_errors": log.nlu_errors,
         "guard_hits": log.guard_hits,
         "holding_lines": sum(t.kind == "holding" for t in log.agent_turns),

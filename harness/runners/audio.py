@@ -230,9 +230,14 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
             continue
         start, end = p["start"], p["end"]
         # match the session's view of this utterance (its speech end falls inside the clip ± 0.6 s)
-        m = next((m for m in metrics_by_end if start * FRAME_S - 0.2 <= m["t_speech_end"] <= end * FRAME_S + 0.6), {})
-        p["heard"] = m.get("heard", "(not detected)")
-        p["handled_as"] = m.get("handled_as", "–")
+        # A line with a pause in it ("…bol rahi hoon. [1 s] Woh abhi office…") reaches the session as two
+        # utterances; report all of them, not just the first. A "continued" event already carries both halves.
+        segs = [m for m in metrics_by_end if start * FRAME_S - 0.2 <= m["t_speech_end"] <= end * FRAME_S + 0.6]
+        m = segs[0] if segs else {}
+        cont = [x for x in segs if x.get("handled_as") == "continued"]
+        p["heard"] = cont[-1]["heard"] if cont else (" ".join(x["heard"] for x in segs) or "(not detected)")
+        p["handled_as"] = " + ".join(dict.fromkeys(x.get("handled_as", "–") for x in segs)) or "–"
+        p["segments"] = len(segs)
         if p["timing"] == "during_agent" and p.get("agent_was_speaking"):
             stop = _quiet_from(loud, start, int(0.3 / FRAME_S))
             if is_backchannel(p["say"]):   # the script means a backchannel: the agent must keep talking
@@ -333,6 +338,9 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "answer_latencies_ms": [p["answer_ms"] for p in played if p.get("answer_ms") is not None],
         "nlu_ms": [s["nlu_ms"] for s in stages if s.get("nlu_ms") is not None],
         "nlu_sources": [t.nlu_source for t in log.agent_turns if t.nlu_source],
+        "nlu_llm_ms": [round(t.nlu_ms) for t in log.agent_turns
+                       if t.nlu_ms is not None and (t.nlu_source or "").startswith("llm")],
+        "spoken_chars": sum(len(e["text"]) for e in events if e["role"] == "agent"),
         "nlu_errors": log.nlu_errors,
         "guard_hits": log.guard_hits,
         "holding_lines": sum(e["type"] == "holding_line" for e in session.events),
@@ -343,7 +351,8 @@ def _score(scn, cfg, agent, session, outcome, played, caller_rec, agent_rec, lou
         "stages": stages,
         "barge_ins": barge,
         "backchannels": backch,
-        "said_vs_heard": [{"said": p["say"], "heard": p.get("heard"), "handled_as": p.get("handled_as")}
+        "said_vs_heard": [{"said": p["say"], "heard": p.get("heard"), "handled_as": p.get("handled_as"),
+                           "segments": p.get("segments", 1)}
                           for p in played if p["timing"] != "silence"],
         "stt_audio_s": round(stt.audio_s - base["stt_s"], 2),
         "tts_chars": tts.chars - base["chars"],
