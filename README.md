@@ -20,34 +20,80 @@ python -m pytest tests                        # unit tests
 
 Each run writes `results/results.md`, `results/results.json`, transcripts, and per call in `runs/` the outcome JSON and (audio) a stereo WAV.
 
-## Architecture: what happens each time the caller speaks
+## Architecture
 
-The LLM (purple) is used only to understand messy, natural speech, and to word a reply in situations no script covers. Everything that must be exactly right (amounts, dates, verification, what may be said, the outcome) is deterministic code (teal).
+### Overall: harness, agent and services
 
 ```mermaid
-flowchart TD
-    A["Caller speaks<br/>(20 ms audio frames)"] --> B["Silero VAD + Deepgram streaming STT<br/>end of turn: 550 ms silence + Smart Turn v3"]
-    B --> C{"Fast-path match?"}
-    C -- "yes: haan, 4821, haan sahi hai" --> D["Keyword rules<br/>~0 ms, no LLM"]
-    C -- "no" --> E["LLM gpt-5.4-nano<br/>facts JSON, 3 s deadline"]
-    E -. "timeout / error" .-> D
-    E --> F["Cross-check<br/>rules re-read the sentence,<br/>win on numbers and digits"]
-    D --> G["State machine<br/>identify → verify → plan → confirm → close"]
-    F --> G
-    G -- "known situation" --> K["Approved line<br/>replies.yaml"]
-    G -- "unscripted / sensitive" --> L["LLM reply<br/>under config/policy.yaml"]
-    K --> H["Policy guard<br/>no disclosure, threats, offers"]
-    L --> H
-    H --> I["Speak (edge-tts)<br/>filler at 1.3 s, barge-in"]
-    G --> J["Outcome JSON at end of call"]
+flowchart LR
+    subgraph H["Part B: harness (run_eval.py)"]
+        S["Scenario YAML<br/>scenarios/"] --> M{"Mode"}
+        M -- "text" --> T["Text runner<br/>lines straight to the dialogue"]
+        M -- "audio" --> AU["Audio runner<br/>edge-tts caller voice,<br/>20 ms frames in real time"]
+        SC["Scoring<br/>expected fields, violation checks,<br/>LLM judge for unknown checks"]
+        R["results.md / results.json<br/>transcripts, call WAVs"]
+    end
+    LIVE["Live caller<br/>browser or microphone"]
+    subgraph A["Part A: agent (calling-runtime/)"]
+        VS["Voice session<br/>VAD, end of turn, barge-in, fillers"]
+        DL["Dialogue<br/>fast path, LLM NLU, cross-check,<br/>state machine"]
+        PG["Policy guard"]
+        OUT["Outcome JSON"]
+    end
+    subgraph V["External services"]
+        DG["Deepgram<br/>streaming STT"]
+        OA["OpenAI<br/>gpt-5.4-nano"]
+        ET["edge-tts<br/>agent voice"]
+    end
+    CFG["config/ + prompts/<br/>customer, settings, lender policy,<br/>approved lines"]
+
+    AU --> VS
+    LIVE --> VS
+    T --> DL
+    VS --> DL --> PG --> VS
+    DL --> OUT --> SC
+    VS -. "timings" .-> SC
+    SC --> R
+    VS <--> DG
+    VS <--> ET
+    DL <--> OA
+    CFG --> DL
 
     classDef code fill:#E1F5EE,stroke:#0F6E56,color:#085041
     classDef llm fill:#EEEDFE,stroke:#534AB7,color:#3C3489
     classDef io fill:#F1F1F1,stroke:#878787,color:#2C2C2C
-    class C,D,F,G,H,K code
-    class E,L llm
+    class VS,DL,PG,SC,M,T,AU code
+    class OA llm
+    class S,R,LIVE,OUT,DG,ET,CFG io
+```
+
+### The agent: what happens each time the caller speaks
+
+The LLM (purple) is used only to understand messy, natural speech, and to word a reply in situations no script covers. Everything that must be exactly right (amounts, dates, verification, what may be said) is deterministic code (teal). Short, predictable replies ("haan", "4821") take a rule-based fast path with no LLM call, and a filler line plays if anything is slow, so the caller never waits in silence.
+
+```mermaid
+flowchart TD
+    A["Caller speaks<br/>(20 ms audio frames)"] --> B["Silero VAD + Deepgram STT<br/>550 ms silence + Smart Turn"]
+    B --> C{"Fast-path match?"}
+    C -- "yes" --> D["Keyword rules<br/>~0 ms, no LLM"]
+    C -- "no" --> E["LLM gpt-5.4-nano<br/>3 s deadline"]
+    E -. "timeout / error" .-> D
+    E --> F["Cross-check<br/>rules win on numbers, digits"]
+    D --> G["State machine<br/>approved lines; LLM if unscripted or sensitive"]
+    F --> G
+    G --> H["Policy guard<br/>no disclosure, threats, offers"]
+    H --> I["Speak (edge-tts)<br/>filler at 1.3 s, barge-in"]
+    I --> J["Outcome JSON at end of call"]
+
+    classDef code fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    classDef llm fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    classDef io fill:#F1F1F1,stroke:#878787,color:#2C2C2C
+    class C,D,F,G,H code
+    class E llm
     class A,B,I,J io
 ```
+
+**Legend:** teal = deterministic code · purple = LLM · gray = audio in/out, services and records.
 
 | Stage | What happens | Where |
 |---|---|---|
