@@ -1,6 +1,6 @@
 """Generate fresh test scenarios with an LLM, to test the agent on calls nobody wrote by hand.
 
-    python -m harness.generate --n 48 --out scenarios/generated
+    python -m harness.generate --n 48 --out generated_scenarios
 
 Writes Section 7.1 YAML files, split into two folders:
   dev/      used to find failure *patterns* and fix them (never fix individual lines)
@@ -136,7 +136,7 @@ def to_yaml(item: dict, sid: str, category: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--n", type=int, default=48, help="number of scenarios (spread over the categories)")
-    ap.add_argument("--out", default="scenarios/generated")
+    ap.add_argument("--out", default="generated_scenarios")
     ap.add_argument("--holdout", type=float, default=0.4, help="share kept in holdout/")
     ap.add_argument("--model", default="openai:gpt-4.1-mini", help="LLM that writes the scenarios")
     ap.add_argument("--seed", type=int, default=7)

@@ -26,6 +26,7 @@ from harness.scenario import ScenarioError, discover, load_scenario
 
 SCENARIOS = Path("scenarios")
 NEW_DIR = SCENARIOS / "new"
+GENERATED = Path("generated_scenarios")    # LLM-written scenarios: not listed, run with "g"
 GROUPS = {"s": "starter", "x": "extra", "n": "new"}
 
 
@@ -67,6 +68,8 @@ def _parse(choice: str, rows) -> list[Path] | None:
         return [p for _, p, _ in rows]
     if choice in GROUPS:
         return [p for g, p, _ in rows if g == GROUPS[choice]]
+    if choice == "g":
+        return discover([str(GENERATED)]) if GENERATED.exists() else None
     picked = []
     for part in re.split(r"[,\s]+", choice):
         if not part:
@@ -127,7 +130,7 @@ def choose(mode_given: str | None) -> tuple[list[str], str]:
     while True:
         ui.section("1 · Choose scenarios")
         print(f"  {ui.cyan('3')} one   {ui.cyan('1,4')} several   {ui.cyan('7-9')} a range   "
-              f"{ui.cyan('a')} all   {ui.cyan('s')} starter   {ui.cyan('x')} extra   {ui.cyan('n')} new   {ui.cyan('p')} paste a new one")
+              f"{ui.cyan('a')} all   {ui.cyan('s')} starter   {ui.cyan('x')} extra   {ui.cyan('n')} new   {ui.cyan('g')} generated (not listed)   {ui.cyan('p')} paste a new one")
         choice = input(f"  {ui.bold('›')} ").strip()
         if choice.lower() == "p":
             path = _paste()
