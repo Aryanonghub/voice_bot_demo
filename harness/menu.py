@@ -58,16 +58,17 @@ def _print(rows) -> None:
             label = {"starter": "Starter  (P1–P10, from the brief)", "extra": "Extra", "new": "New  (reviewer files)"}.get(g, g)
             print(f"\n  {ui.bold(label)}")
         print(f"   {ui.cyan(f'{i:>3}')}  {p.stem:<32} {ui.dim(desc[:38])}")
-    if not any(g == "new" for g, _, _ in rows):
-        print(f"\n  {ui.bold('New')}  {ui.dim(f'none yet: drop .yaml files into {NEW_DIR}/ or choose p to paste one')}")
+    print(f"\n  {ui.dim('Extra (X01–X17), New (X18+) and generated scenarios are not listed: x, n, g run them.')}")
 
 
-def _parse(choice: str, rows) -> list[Path] | None:
+def _parse(choice: str, rows, every=None) -> list[Path] | None:
+    """rows: the listed scenarios (numbers refer to these); every: all hand-written ones (for a / x / n)."""
+    every = every if every is not None else rows
     choice = choice.strip().lower()
     if choice in ("a", "all", ""):
-        return [p for _, p, _ in rows]
+        return [p for _, p, _ in every]
     if choice in GROUPS:
-        return [p for g, p, _ in rows if g == GROUPS[choice]]
+        return [p for g, p, _ in every if g == GROUPS[choice]]
     if choice == "g":
         return discover([str(GENERATED)]) if GENERATED.exists() else None
     picked = []
@@ -125,12 +126,13 @@ def _paste() -> Path | None:
 
 def choose(mode_given: str | None) -> tuple[list[str], str]:
     """Ask which scenarios (and which mode) to run. Returns (paths, mode)."""
-    rows = _listing()
+    every = _listing()
+    rows = [r for r in every if r[0] == "starter"]      # only P1-P10 are listed
     _print(rows)
     while True:
         ui.section("1 · Choose scenarios")
         print(f"  {ui.cyan('3')} one   {ui.cyan('1,4')} several   {ui.cyan('7-9')} a range   "
-              f"{ui.cyan('a')} all   {ui.cyan('s')} starter   {ui.cyan('x')} extra   {ui.cyan('n')} new   {ui.cyan('g')} generated (not listed)   {ui.cyan('p')} paste a new one")
+              f"{ui.cyan('a')} all hand-written   {ui.cyan('s')} starter   {ui.cyan('x')} extra   {ui.cyan('n')} new   {ui.cyan('g')} generated (not listed)   {ui.cyan('p')} paste a new one")
         choice = input(f"  {ui.bold('›')} ").strip()
         if choice.lower() == "p":
             path = _paste()
@@ -138,7 +140,7 @@ def choose(mode_given: str | None) -> tuple[list[str], str]:
                 continue
             paths = [path]
             break
-        paths = _parse(choice, rows)
+        paths = _parse(choice, rows, every)
         if paths:
             break
         print(f"  {ui.yellow('Not understood, or nothing matched.')} Try e.g. 3, 1-5, s or a.")
