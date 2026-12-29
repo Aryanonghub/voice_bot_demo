@@ -59,7 +59,7 @@ class GeminiNLU:
         self.cooldown_until: dict[str, float] = {}
         self.used: dict[str, int] = {}
         self.thinking = s.get("gemini_thinking") or {}
-        self.key = os.environ.get("GEMINI_API_KEY")
+        self.key = s.get("api_keys", os.environ).get("GEMINI_API_KEY")
         if not self.key:
             raise LLMError("GEMINI_API_KEY is not set")
         # No retries: the dialogue has its own deadline and falls back to rules instead.
@@ -136,7 +136,7 @@ class GroqNLU:
         self.model = model or s.get(self.MODEL_SETTING, self.DEFAULT_MODEL)
         self.effort = s.get("groq_reasoning_effort", "low")
         self.openai_effort = s.get("openai_reasoning_effort", "none")
-        self.key = os.environ.get(self.KEY_ENV)
+        self.key = s.get("api_keys", os.environ).get(self.KEY_ENV)
         if not self.key:
             raise LLMError(f"{self.KEY_ENV} is not set")
         self.http = httpx.Client(timeout=s.get("timeout_s", 3.0))

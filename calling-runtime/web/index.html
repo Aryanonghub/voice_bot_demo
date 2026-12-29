@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>EMI reminder agent: live call</title>
+<title>Voicebot: live call</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg: #f7f7f5; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
@@ -29,13 +29,15 @@
               background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
   .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .settings select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  .settings input { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); min-width: 0; }
+  #keys { margin-bottom: 14px; } #keys summary { cursor: pointer; margin-bottom: 8px; } #keys p { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
   .settings select:disabled { opacity: .6; }
   pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font-size: 13px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>EMI reminder agent: live call</h1>
+  <h1>Voicebot: EMI reminder call</h1>
   <p class="sub">You are Rohit. Speak Hindi, English or Hinglish; interrupt whenever you like. Verify with <b>4821</b> or <b>1991</b>.</p>
   <div class="bar">
     <button id="start" class="primary">Start call</button>
@@ -50,6 +52,16 @@
     <label>Speech-to-text<select id="opt-stt"></select></label>
     <label>Agent voice<select id="opt-tts"></select></label>
   </div>
+  <details id="keys">
+    <summary>Use your own API keys<span id="keys-need" hidden> (needed to start a call)</span></summary>
+    <p>You need Deepgram plus one LLM key. Keys are sent to this server for your call only: they aren't saved here or in your browser. Use a key with a spending limit, and delete it afterwards.</p>
+    <div class="settings">
+      <label>Deepgram (speech-to-text)<input type="password" data-key="DEEPGRAM_API_KEY" autocomplete="off" spellcheck="false"></label>
+      <label>OpenAI (LLM, recommended)<input type="password" data-key="OPENAI_API_KEY" autocomplete="off" spellcheck="false"></label>
+      <label>Groq (LLM / backup speech-to-text)<input type="password" data-key="GROQ_API_KEY" autocomplete="off" spellcheck="false"></label>
+      <label>Gemini (LLM)<input type="password" data-key="GEMINI_API_KEY" autocomplete="off" spellcheck="false"></label>
+    </div>
+  </details>
   <div class="info" id="info">Use Chrome. The browser's echo cancellation removes the agent's voice from your microphone, so laptop speakers work and you can still interrupt.</div>
   <div id="log"></div>
   <pre id="outcome" hidden></pre>
@@ -98,7 +110,8 @@ let ws, ctx, stream, capture, playback;
 const KEYS = ['turn', 'vad', 'nlu', 'stt', 'tts'];
 
 // Settings panel: choices come from the server; your last choice is remembered in this browser.
-fetch('/options').then(r => r.json()).then(({options, defaults}) => {
+fetch('/options').then(r => r.json()).then(({options, defaults, need_keys}) => {
+  if (need_keys) { $('keys').open = true; $('keys-need').hidden = false; }
   const saved = JSON.parse(localStorage.getItem('call-settings') || '{}');
   for (const k of KEYS) {
     const sel = $('opt-' + k);
@@ -138,8 +151,11 @@ async function start() {
 
   setSettingsEnabled(false);
   const q = new URLSearchParams(Object.fromEntries(KEYS.map(k => [k, $('opt-' + k).value])));
-  ws = new WebSocket(`ws://${location.host}/ws?${q}`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
   ws.binaryType = 'arraybuffer';
+  let refused = '';
+  const keys = Object.fromEntries([...document.querySelectorAll('[data-key]')].filter(i => i.value.trim()).map(i => [i.dataset.key, i.value.trim()]));
+  ws.onopen = () => ws.send(JSON.stringify({type: 'start', keys}));
   capture.port.onmessage = e => {
     const f = e.data;
     let peak = 0; for (let i = 0; i < f.length; i += 8) peak = Math.max(peak, Math.abs(f[i]));
@@ -154,13 +170,14 @@ async function start() {
       if (m.text === 'on the call') { ws.ready = true; $('hangup').disabled = false;
         const u = m.used;
         $('info').textContent += ` In use: end of turn: ${u.turn} · VAD: ${u.vad} · LLM: ${u.nlu} · STT: ${u.stt} · voice: ${u.tts}.`; }
+    } else if (m.type === 'refused') { refused = m.text; line('system', m.text); if (/key/i.test(m.text)) $('keys').open = true;
     } else if (m.type === 'line') line(m.who, m.text, m.note, m.timing, m.t);
     else if (m.type === 'outcome') {
-      $('outcome').textContent = 'Outcome JSON (saved to ' + m.saved + ')\n\n' + JSON.stringify(m.outcome, null, 2);
+      $('outcome').textContent = 'Outcome JSON' + (m.saved ? ' (saved to ' + m.saved + ')' : '') + '\n\n' + JSON.stringify(m.outcome, null, 2);
       $('outcome').hidden = false;
     }
   };
-  ws.onclose = () => stop('call ended');
+  ws.onclose = () => stop(refused ? 'call not started' : 'call ended');
 }
 
 function stop(msg) {

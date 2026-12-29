@@ -1,4 +1,4 @@
-# EMI reminder voice agent + test harness
+# Voicebot: EMI reminder voice agent + test harness
 
 **Part A** is a voice agent ("Priya", Sahyog Finance) that calls Rohit Sharma about an overdue EMI in Hindi, English or Hinglish. It verifies identity, states the dues, records what he commits to, reads it back and ends with the outcome JSON. **Part B** is a harness that plays scripted callers against the agent, in text mode and in real-time audio mode, and scores each call.
 
@@ -16,6 +16,8 @@ python run_eval.py scenarios/ --mode both     # + audio mode (real time, ~1 min 
 python calling-runtime/agent_runtime.py web   # live call in Chrome, http://localhost:8765
 python -m pytest tests                        # unit tests
 ```
+
+API keys can go in `.env` or be typed into the web page (used for that call only). Hosting settings (access code, call limits) are listed at the top of `calling-runtime/agent_runtime.py`.
 
 Each run writes `results/results.md`, `results/results.json` and transcripts. It also writes, for each call in `runs/`, the outcome JSON and, in audio mode, a stereo WAV.
 

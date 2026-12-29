@@ -55,7 +55,7 @@ class DeepgramSTT:
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
-        self.key = os.environ.get("DEEPGRAM_API_KEY")
+        self.key = cfg.get("api_keys", os.environ).get("DEEPGRAM_API_KEY")
         if not self.key:
             raise STTError("DEEPGRAM_API_KEY is not set")
         self.http = httpx.Client(timeout=cfg.get("timeout_s", 4.0))
@@ -209,7 +209,7 @@ class GroqSTT:
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
-        self.key = os.environ.get("GROQ_API_KEY")
+        self.key = cfg.get("api_keys", os.environ).get("GROQ_API_KEY")
         if not self.key:
             raise STTError("GROQ_API_KEY is not set")
         self.http = httpx.Client(timeout=cfg.get("timeout_s", 4.0))
